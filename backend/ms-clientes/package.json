@@ -5,7 +5,8 @@
   "scripts": {
     "build": "nest build",
     "start": "nest start",
-    "start:dev": "nest start --watch"
+    "start:dev": "nest start --watch",
+    "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.0",
@@ -16,6 +17,7 @@
     "@opentelemetry/auto-instrumentations-node": "^0.83.1",
     "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
     "@opentelemetry/sdk-node": "^0.301.2",
+    "@prisma/client": "^7.10.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "pg": "^8.23.1",
@@ -26,6 +28,7 @@
   "devDependencies": {
     "@nestjs/cli": "^10.4.0",
     "@types/node": "^20.19.43",
+    "prisma": "^8.0.0-rc.39",
     "typescript": "^5.4.5"
   }
 }
