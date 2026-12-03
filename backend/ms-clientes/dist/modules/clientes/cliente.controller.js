@@ -13,6 +13,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ClienteController = void 0;
+// cliente.controller.ts
 const common_1 = require("@nestjs/common");
 const cliente_service_1 = require("./cliente.service");
 const create_cliente_dto_1 = require("./dto/create-cliente.dto");
