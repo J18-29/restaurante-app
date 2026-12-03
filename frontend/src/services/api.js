@@ -1,0 +1,324 @@
+const isLocalhost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+const URLS = {
+  gateway: isLocalhost
+    ? (import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3010')
+    : '/api/gateway',
+  productos: isLocalhost
+    ? (import.meta.env.VITE_PRODUCTOS_URL || 'http://localhost:3003')
+    : '/api/productos',
+  comandas: isLocalhost
+    ? (import.meta.env.VITE_COMANDAS_URL || 'http://localhost:3004')
+    : '/api/comandas',
+  compras: isLocalhost
+    ? (import.meta.env.VITE_COMPRAS_URL || 'http://localhost:3005')
+    : '/api/compras',
+  eventos: isLocalhost
+    ? (import.meta.env.VITE_EVENTOS_URL || 'http://localhost:3006')
+    : '/api/eventos',
+  contracts: isLocalhost
+    ? (import.meta.env.VITE_CONTRACTS_URL || 'http://localhost:3007')
+    : '/api/contracts',
+};
+
+const normalizeProduct = (prod) => ({
+  ...prod,
+  disponible:
+    prod?.disponible === true ||
+    prod?.disponible === 1 ||
+    prod?.disponible === 'true' ||
+    prod?.disponible === '1',
+});
+
+const normalizePurchaseOrder = (order) => {
+  const supplierName =
+    order?.proveedor?.nombre ||
+    order?.proveedor?.razonSocial ||
+    order?.supplier?.nombre ||
+    (order?.supplierId ? `Proveedor #${order.supplierId}` : 'Sin proveedor');
+
+  const description =
+    order?.descripcion ||
+    order?.concepto ||
+    `Orden de compra #${order?.id ?? ''}`;
+
+  const rawCost = order?.costo ?? order?.total ?? order?.monto ?? 0;
+  const parsedCost = Number(rawCost);
+  const cost = Number.isFinite(parsedCost) ? parsedCost : 0;
+
+  return {
+    ...order,
+    id: order.id,
+    supplierId: order.supplierId,
+    supplierName,
+    description,
+    cost,
+    estado: (order.estado || 'pendiente').toUpperCase(),
+  };
+};
+
+const normalizeEvent = (ev) => {
+  const rawFechaInicio = ev?.fechaInicio || ev?.fecha_inicio || ev?.fecha || '';
+  let fecha = '';
+  let hora = '';
+
+  if (typeof rawFechaInicio === 'string' && rawFechaInicio.includes('T')) {
+    const [datePart, timePart] = rawFechaInicio.split('T');
+    fecha = datePart || '';
+    hora = timePart ? timePart.slice(0, 5) : '';
+  } else if (rawFechaInicio) {
+    const parsed = new Date(rawFechaInicio);
+    if (!Number.isNaN(parsed.getTime())) {
+      fecha = parsed.toISOString().slice(0, 10);
+      hora = parsed.toISOString().slice(11, 16);
+    }
+  }
+
+  return {
+    ...ev,
+    fecha: ev?.fecha || fecha,
+    hora: ev?.hora || hora,
+    estado: ev?.estado || 'programado',
+    publicado: Boolean(ev?.publicado),
+    destacado: Boolean(ev?.publicado ?? ev?.destacado),
+  };
+};
+
+// --- PRODUCTOS (ms-productos :3003) ---
+
+export const getProducts = async () => {
+  try {
+    const response = await fetch(`${URLS.productos}/productos`);
+    if (!response.ok) throw new Error('Error al obtener la carta');
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : [];
+    return list.map(normalizeProduct);
+  } catch (error) {
+    console.error('Error en la petición getProducts:', error);
+    return [];
+  }
+};
+
+export const createProduct = async (productData) => {
+  const response = await fetch(`${URLS.productos}/productos`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(productData),
+  });
+  if (!response.ok) throw new Error('Error al crear el plato');
+  return await response.json();
+};
+
+export const updateProduct = async (id, productData) => {
+  const response = await fetch(`${URLS.productos}/productos/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(productData),
+  });
+  if (!response.ok) throw new Error('Error al actualizar el plato');
+  return await response.json();
+};
+
+export const toggleProductAvailability = async (id, disponible) => {
+  const response = await fetch(`${URLS.productos}/productos/${id}/disponibilidad`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ disponible: Boolean(disponible) }),
+  });
+  if (!response.ok) throw new Error('Error al cambiar disponibilidad');
+  return await response.json();
+};
+
+export const deleteProduct = async (id) => {
+  const response = await fetch(`${URLS.productos}/productos/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) throw new Error('Error al eliminar el plato');
+  return await response.json();
+};
+
+// --- COMANDAS Y MÉTRICAS (ms-comandas :3004) ---
+
+export const getAdminStats = async () => {
+  try {
+    const response = await fetch(`${URLS.comandas}/comandas`);
+    if (!response.ok) throw new Error('Error al obtener métricas');
+    const orders = await response.json();
+    const list = Array.isArray(orders) ? orders : [];
+    const totalIngresos = list.reduce(
+      (acc, order) => acc + Number(order.total ?? order.importeTotal ?? 0),
+      0,
+    );
+    return {
+      totalOrders: list.length,
+      totalIngresos,
+      orders: list,
+    };
+  } catch (error) {
+    console.error('Error en getAdminStats:', error);
+    return { totalOrders: 0, totalIngresos: 0, orders: [] };
+  }
+};
+
+// --- PROVEEDORES Y COMPRAS (ms-compras :3005) ---
+
+export const getSuppliers = async () => {
+  try {
+    const response = await fetch(`${URLS.compras}/proveedores`);
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data) ? data : [];
+  } catch (error) {
+    console.error('Error en getSuppliers:', error);
+    return [];
+  }
+};
+
+export const getPurchases = async () => {
+  try {
+    const response = await fetch(`${URLS.compras}/ordenes-compra`);
+    if (!response.ok) throw new Error('Error al obtener compras');
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : [];
+    return list.map(normalizePurchaseOrder);
+  } catch (error) {
+    console.error('Error en getPurchases:', error);
+    return [];
+  }
+};
+
+export const createPurchase = async (purchaseData) => {
+  const rawCost = purchaseData?.costo ?? purchaseData?.total ?? purchaseData?.monto ?? 0;
+  const parsedCost = Number(rawCost);
+
+  const payload = {
+    supplierId: Number(purchaseData?.supplierId ?? purchaseData?.supplier_id),
+    descripcion: String(
+      purchaseData?.descripcion ?? purchaseData?.concepto ?? '',
+    ).trim(),
+    costo: Number.isFinite(parsedCost) ? parsedCost : 0,
+  };
+
+  const response = await fetch(`${URLS.compras}/ordenes-compra`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw new Error('Error al registrar compra');
+  return await response.json();
+};
+
+export const markPurchaseReceived = async (id) => {
+  const response = await fetch(`${URLS.compras}/ordenes-compra/${id}/recibido`, {
+    method: 'PATCH',
+  });
+  if (!response.ok) throw new Error('Error al marcar como recibido');
+  return await response.json();
+};
+
+export const deletePurchase = async (id) => {
+  const response = await fetch(`${URLS.compras}/ordenes-compra/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) throw new Error('Error al eliminar compra');
+  return await response.json();
+};
+
+// --- EVENTOS (ms-eventos :3006) ---
+
+export const getEvents = async (soloProximos = false) => {
+  try {
+    const url = soloProximos
+      ? `${URLS.eventos}/eventos?publicado=true`
+      : `${URLS.eventos}/eventos`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Error al obtener los eventos');
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : [];
+    return list.map(normalizeEvent);
+  } catch (error) {
+    console.error('Error en la petición getEvents:', error);
+    return [];
+  }
+};
+
+export const createEvent = async (eventData) => {
+  const response = await fetch(`${URLS.eventos}/eventos`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(eventData),
+  });
+  if (!response.ok) throw new Error('Error al crear el evento');
+  const data = await response.json();
+  return normalizeEvent(data?.evento ?? data);
+};
+
+export const updateEvent = async (id, eventData) => {
+  const response = await fetch(`${URLS.eventos}/eventos/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(eventData),
+  });
+  if (!response.ok) throw new Error('Error al actualizar el evento');
+  const data = await response.json();
+  return normalizeEvent(data?.evento ?? data);
+};
+
+export const updateEventEstado = async (id, estado) => {
+  const response = await fetch(`${URLS.eventos}/eventos/${id}/estado`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ estado }),
+  });
+  if (!response.ok) throw new Error('Error al actualizar el estado del evento');
+  const data = await response.json();
+  return normalizeEvent(data?.evento ?? data);
+};
+
+export const deleteEvent = async (id) => {
+  const response = await fetch(`${URLS.eventos}/eventos/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) throw new Error('Error al eliminar el evento');
+  return await response.json();
+};
+
+// --- CLIENTES Y EMPLEADOS VÍA API GATEWAY (ms-gateway :3010) ---
+
+export const getClients = async () => {
+  const response = await fetch(`${URLS.gateway}/clientes`);
+  if (!response.ok) throw new Error('Error al obtener clientes');
+  return await response.json();
+};
+
+export const getEmployees = async () => {
+  const response = await fetch(`${URLS.gateway}/empleados`);
+  if (!response.ok) throw new Error('Error al obtener empleados');
+  return await response.json();
+};
+
+// --- CONTRATOS Y ESTADO DE MICROSERVICIOS (ms-contracts :3007) ---
+
+export const getContracts = async () => {
+  const response = await fetch(`${URLS.contracts}/contracts`);
+  if (!response.ok) throw new Error('Error al obtener contratos');
+  return await response.json();
+};
+
+export const createContract = async (contractData) => {
+  const response = await fetch(`${URLS.contracts}/contracts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(contractData),
+  });
+  if (!response.ok) throw new Error('Error al crear el contrato');
+  return await response.json();
+};
+
+export const getMicroservicesStatus = async () => {
+  const response = await fetch(`${URLS.contracts}/contracts/servicios/estado`);
+  if (!response.ok) throw new Error('Error al comprobar el estado de los microservicios');
+  return await response.json();
+};

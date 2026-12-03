@@ -1,0 +1,230 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: restaurante_postgres
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres123}
+      POSTGRES_DB: ${DB_NAME:-restaurante_db}
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-restaurante_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - restaurante_net
+
+  ms-empleados:
+    build:
+      context: ./backend/ms-empleados
+      dockerfile: Dockerfile
+    container_name: ms-empleados
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_EMPLEADOS:-3001}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres123}
+      DB_NAME: ${DB_NAME:-restaurante_db}
+      DB_SYNC: ${DB_SYNC:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+    ports:
+      - "${PORT_EMPLEADOS:-3001}:${PORT_EMPLEADOS:-3001}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - restaurante_net
+
+  ms-clientes:
+    build:
+      context: ./backend/ms-clientes
+      dockerfile: Dockerfile
+    container_name: ms-clientes
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_CLIENTES:-3002}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres123}
+      DB_NAME: ${DB_NAME:-restaurante_db}
+      DB_SYNC: ${DB_SYNC:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+    ports:
+      - "${PORT_CLIENTES:-3002}:${PORT_CLIENTES:-3002}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - restaurante_net
+
+  ms-productos:
+    build:
+      context: ./backend/ms-productos
+      dockerfile: Dockerfile
+    container_name: ms-productos
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_PRODUCTOS:-3003}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres123}
+      DB_NAME: ${DB_NAME:-restaurante_db}
+      DB_SYNC: ${DB_SYNC:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+    ports:
+      - "${PORT_PRODUCTOS:-3003}:${PORT_PRODUCTOS:-3003}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - restaurante_net
+
+  ms-comandas:
+    build:
+      context: ./backend/ms-comandas
+      dockerfile: Dockerfile
+    container_name: ms-comandas
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_COMANDAS:-3004}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres123}
+      DB_NAME: ${DB_NAME:-restaurante_db}
+      DB_SYNC: ${DB_SYNC:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+    ports:
+      - "${PORT_COMANDAS:-3004}:${PORT_COMANDAS:-3004}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - restaurante_net
+
+  ms-compras:
+    build:
+      context: ./backend/ms-compras
+      dockerfile: Dockerfile
+    container_name: ms-compras
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_COMPRAS:-3005}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres123}
+      DB_NAME: ${DB_NAME:-restaurante_db}
+      DB_SYNC: ${DB_SYNC:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+    ports:
+      - "${PORT_COMPRAS:-3005}:${PORT_COMPRAS:-3005}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - restaurante_net
+
+  ms-eventos:
+    build:
+      context: ./backend/ms-eventos
+      dockerfile: Dockerfile
+    container_name: ms-eventos
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_EVENTOS:-3006}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres123}
+      DB_NAME: ${DB_NAME:-restaurante_db}
+      DB_SYNC: ${DB_SYNC:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+    ports:
+      - "${PORT_EVENTOS:-3006}:${PORT_EVENTOS:-3006}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - restaurante_net
+
+  ms-contracts:
+    build:
+      context: ./backend/ms-contracts
+      dockerfile: Dockerfile
+    container_name: ms-contracts
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_CONTRACTS:-3007}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres123}
+      DB_NAME: ${DB_NAME:-restaurante_db}
+      DB_SYNC: ${DB_SYNC:-true}
+      EMPLEADOS_SERVICE_URL: http://ms-empleados:3001
+      CLIENTES_SERVICE_URL: http://ms-clientes:3002
+      PRODUCTOS_SERVICE_URL: http://ms-productos:3003
+      COMANDAS_SERVICE_URL: http://ms-comandas:3004
+      COMPRAS_SERVICE_URL: http://ms-compras:3005
+      EVENTOS_SERVICE_URL: http://ms-eventos:3006
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+    ports:
+      - "${PORT_CONTRACTS:-3007}:${PORT_CONTRACTS:-3007}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - restaurante_net
+
+  ms-gateway:
+    build:
+      context: ./backend/ms-gateway
+      dockerfile: Dockerfile
+    container_name: ms-gateway
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_GATEWAY:-3010}
+      CLIENTES_SERVICE_URL: http://ms-clientes:3002
+      EMPLEADOS_SERVICE_URL: http://ms-empleados:3001
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+    ports:
+      - "${PORT_GATEWAY:-3010}:${PORT_GATEWAY:-3010}"
+    depends_on:
+      - ms-clientes
+      - ms-empleados
+    networks:
+      - restaurante_net
+volumes:
+  postgres_data:
+
+networks:
+  restaurante_net:
+    driver: bridge
