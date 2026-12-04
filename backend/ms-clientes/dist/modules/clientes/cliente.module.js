@@ -8,8 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ClienteModule = void 0;
 const common_1 = require("@nestjs/common");
-const typeorm_1 = require("@nestjs/typeorm");
-const cliente_entity_1 = require("./entities/cliente.entity");
+const prisma_module_1 = require("../../prisma/prisma.module"); // ajusta la ruta según dónde crees PrismaModule
 const cliente_controller_1 = require("./cliente.controller");
 const cliente_service_1 = require("./cliente.service");
 let ClienteModule = class ClienteModule {
@@ -17,7 +16,7 @@ let ClienteModule = class ClienteModule {
 exports.ClienteModule = ClienteModule;
 exports.ClienteModule = ClienteModule = __decorate([
     (0, common_1.Module)({
-        imports: [typeorm_1.TypeOrmModule.forFeature([cliente_entity_1.ClienteEntity])],
+        imports: [prisma_module_1.PrismaModule],
         controllers: [cliente_controller_1.ClienteController],
         providers: [cliente_service_1.ClienteService],
         exports: [cliente_service_1.ClienteService],

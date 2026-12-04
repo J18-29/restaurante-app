@@ -4,25 +4,24 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { ClienteEntity } from './entities/cliente.entity';
+import { PrismaService } from '../../prisma/prisma.service'; 
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
 
 @Injectable()
 export class ClienteService {
-  constructor(
-    @InjectRepository(ClienteEntity)
-    private readonly clienteRepo: Repository<ClienteEntity>,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async findAll() {
-    return this.clienteRepo.find({ order: { id: 'ASC' } });
+    return this.prisma.cliente.findMany({
+      orderBy: { id: 'asc' },
+    });
   }
 
   async findOne(id: number) {
-    const cliente = await this.clienteRepo.findOne({ where: { id } });
+    const cliente = await this.prisma.cliente.findUnique({
+      where: { id },
+    });
     if (!cliente) {
       throw new NotFoundException('Cliente no encontrado');
     }
@@ -35,7 +34,7 @@ export class ClienteService {
     }
 
     if (dto.email) {
-      const existe = await this.clienteRepo.findOne({
+      const existe = await this.prisma.cliente.findUnique({
         where: { email: dto.email },
       });
       if (existe) {
@@ -43,15 +42,16 @@ export class ClienteService {
       }
     }
 
-    const nuevo = this.clienteRepo.create({
-      nombre: dto.nombre,
-      email: dto.email,
-      telefono: dto.telefono,
-      notas: dto.notas,
-      puntos: dto.puntos ?? 0,
+    const guardado = await this.prisma.cliente.create({
+      data: {
+        nombre: dto.nombre,
+        email: dto.email,
+        telefono: dto.telefono,
+        notas: dto.notas,
+        puntos: dto.puntos ?? 0,
+      },
     });
 
-    const guardado = await this.clienteRepo.save(nuevo);
     return {
       mensaje: 'Cliente creado correctamente',
       cliente: guardado,
@@ -62,7 +62,7 @@ export class ClienteService {
     const cliente = await this.findOne(id);
 
     if (dto.email && dto.email !== cliente.email) {
-      const emailEnUso = await this.clienteRepo.findOne({
+      const emailEnUso = await this.prisma.cliente.findUnique({
         where: { email: dto.email },
       });
       if (emailEnUso) {
@@ -70,24 +70,28 @@ export class ClienteService {
       }
     }
 
-    if (dto.nombre !== undefined) cliente.nombre = dto.nombre;
-    if (dto.email !== undefined) cliente.email = dto.email;
-    if (dto.telefono !== undefined) cliente.telefono = dto.telefono;
-    if (dto.notas !== undefined) cliente.notas = dto.notas;
-    if (dto.puntos !== undefined) cliente.puntos = dto.puntos;
+    const actualizado = await this.prisma.cliente.update({
+      where: { id },
+      data: {
+        ...(dto.nombre !== undefined && { nombre: dto.nombre }),
+        ...(dto.email !== undefined && { email: dto.email }),
+        ...(dto.telefono !== undefined && { telefono: dto.telefono }),
+        ...(dto.notas !== undefined && { notas: dto.notas }),
+        ...(dto.puntos !== undefined && { puntos: dto.puntos }),
+      },
+    });
 
-    await this.clienteRepo.save(cliente);
     return {
       mensaje: 'Cliente actualizado correctamente',
-      cliente,
+      cliente: actualizado,
     };
   }
 
   async remove(id: number) {
-    const result = await this.clienteRepo.delete(id);
-    if (result.affected === 0) {
-      throw new NotFoundException('Cliente no encontrado');
-    }
+    const cliente = await this.findOne(id);
+    await this.prisma.cliente.delete({
+      where: { id: cliente.id },
+    });
     return { mensaje: 'Cliente eliminado correctamente' };
   }
 }

@@ -8,24 +8,23 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var __param = (this && this.__param) || function (paramIndex, decorator) {
-    return function (target, key) { decorator(target, key, paramIndex); }
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ClienteService = void 0;
 const common_1 = require("@nestjs/common");
-const typeorm_1 = require("@nestjs/typeorm");
-const typeorm_2 = require("typeorm");
-const cliente_entity_1 = require("./entities/cliente.entity");
+const prisma_service_1 = require("../../prisma/prisma.service");
 let ClienteService = class ClienteService {
-    constructor(clienteRepo) {
-        this.clienteRepo = clienteRepo;
+    constructor(prisma) {
+        this.prisma = prisma;
     }
     async findAll() {
-        return this.clienteRepo.find({ order: { id: 'ASC' } });
+        return this.prisma.cliente.findMany({
+            orderBy: { id: 'asc' },
+        });
     }
     async findOne(id) {
-        const cliente = await this.clienteRepo.findOne({ where: { id } });
+        const cliente = await this.prisma.cliente.findUnique({
+            where: { id },
+        });
         if (!cliente) {
             throw new common_1.NotFoundException('Cliente no encontrado');
         }
@@ -36,21 +35,22 @@ let ClienteService = class ClienteService {
             throw new common_1.BadRequestException('El campo nombre es obligatorio.');
         }
         if (dto.email) {
-            const existe = await this.clienteRepo.findOne({
+            const existe = await this.prisma.cliente.findUnique({
                 where: { email: dto.email },
             });
             if (existe) {
                 throw new common_1.ConflictException('Ya existe un cliente con ese email.');
             }
         }
-        const nuevo = this.clienteRepo.create({
-            nombre: dto.nombre,
-            email: dto.email,
-            telefono: dto.telefono,
-            notas: dto.notas,
-            puntos: dto.puntos ?? 0,
+        const guardado = await this.prisma.cliente.create({
+            data: {
+                nombre: dto.nombre,
+                email: dto.email,
+                telefono: dto.telefono,
+                notas: dto.notas,
+                puntos: dto.puntos ?? 0,
+            },
         });
-        const guardado = await this.clienteRepo.save(nuevo);
         return {
             mensaje: 'Cliente creado correctamente',
             cliente: guardado,
@@ -59,41 +59,39 @@ let ClienteService = class ClienteService {
     async update(id, dto) {
         const cliente = await this.findOne(id);
         if (dto.email && dto.email !== cliente.email) {
-            const emailEnUso = await this.clienteRepo.findOne({
+            const emailEnUso = await this.prisma.cliente.findUnique({
                 where: { email: dto.email },
             });
             if (emailEnUso) {
                 throw new common_1.ConflictException('Ya existe un cliente con ese email.');
             }
         }
-        if (dto.nombre !== undefined)
-            cliente.nombre = dto.nombre;
-        if (dto.email !== undefined)
-            cliente.email = dto.email;
-        if (dto.telefono !== undefined)
-            cliente.telefono = dto.telefono;
-        if (dto.notas !== undefined)
-            cliente.notas = dto.notas;
-        if (dto.puntos !== undefined)
-            cliente.puntos = dto.puntos;
-        await this.clienteRepo.save(cliente);
+        const actualizado = await this.prisma.cliente.update({
+            where: { id },
+            data: {
+                ...(dto.nombre !== undefined && { nombre: dto.nombre }),
+                ...(dto.email !== undefined && { email: dto.email }),
+                ...(dto.telefono !== undefined && { telefono: dto.telefono }),
+                ...(dto.notas !== undefined && { notas: dto.notas }),
+                ...(dto.puntos !== undefined && { puntos: dto.puntos }),
+            },
+        });
         return {
             mensaje: 'Cliente actualizado correctamente',
-            cliente,
+            cliente: actualizado,
         };
     }
     async remove(id) {
-        const result = await this.clienteRepo.delete(id);
-        if (result.affected === 0) {
-            throw new common_1.NotFoundException('Cliente no encontrado');
-        }
+        const cliente = await this.findOne(id);
+        await this.prisma.cliente.delete({
+            where: { id: cliente.id },
+        });
         return { mensaje: 'Cliente eliminado correctamente' };
     }
 };
 exports.ClienteService = ClienteService;
 exports.ClienteService = ClienteService = __decorate([
     (0, common_1.Injectable)(),
-    __param(0, (0, typeorm_1.InjectRepository)(cliente_entity_1.ClienteEntity)),
-    __metadata("design:paramtypes", [typeorm_2.Repository])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
 ], ClienteService);
 //# sourceMappingURL=cliente.service.js.map
