@@ -1,22 +1,32 @@
-﻿FROM node:20-alpine AS builder
+﻿# --- Etapa 1: Build ---
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 
 COPY . .
-RUN rm -rf dist tsconfig.tsbuildinfo && npm run build && find src -name "*.json" -exec sh -c 'mkdir -p "dist/$(dirname "${1#src/}")" && cp "$1" "dist/${1#src/}"' _ {} \;
+RUN rm -rf dist tsconfig.tsbuildinfo \
+  && npm run build \
+  && npm prune --omit=dev
 
+# --- Etapa 2: Runtime endurecido (sin root) ---
 FROM node:20-alpine
 
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm install --omit=dev
+ENV NODE_ENV=production
 
-COPY --from=builder /app/dist ./dist
+RUN apk add --no-cache dumb-init
 
-EXPOSE 3001
+COPY --chown=node:node --from=builder /app/package*.json ./
+COPY --chown=node:node --from=builder /app/node_modules ./node_modules
+COPY --chown=node:node --from=builder /app/dist ./dist
 
+USER node
+
+EXPOSE 3000
+
+ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "dist/main.js"]

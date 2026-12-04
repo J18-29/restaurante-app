@@ -1,0 +1,54 @@
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: restaurante-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - ms-clientes
+      - ms-compras
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - restaurante-net
+
+  ms-clientes:
+    build:
+      context: ./backend/ms-clientes
+      dockerfile: Dockerfile
+    image: restaurante-ms-clientes:segura
+    container_name: restaurante-ms-clientes
+    env_file:
+      - ./backend/ms-clientes/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - restaurante-net
+
+  ms-compras:
+    build:
+      context: ./backend/ms-compras
+      dockerfile: Dockerfile
+    image: restaurante-ms-compras:segura
+    container_name: restaurante-ms-compras
+    env_file:
+      - ./backend/ms-compras/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - restaurante-net
+
+networks:
+  restaurante-net:
+    name: restaurante-app_restaurante_net
+    external: true

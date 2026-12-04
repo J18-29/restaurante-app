@@ -3,19 +3,30 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service'; 
+import { PrismaService } from '../../prisma/prisma.service';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
 
 @Injectable()
 export class ClienteService {
+  private readonly logger = new Logger(ClienteService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll() {
-    return this.prisma.cliente.findMany({
-      orderBy: { id: 'asc' },
-    });
+    try {
+      return await this.prisma.cliente.findMany({
+        orderBy: { id: 'asc' },
+      });
+    } catch (error: any) {
+      this.logger.error(
+        `Error en findAll -> code: ${error?.code ?? 'N/A'} | meta: ${JSON.stringify(error?.meta ?? {})} | message: ${error?.message}`,
+      );
+      throw new InternalServerErrorException('Error al consultar clientes');
+    }
   }
 
   async findOne(id: number) {
