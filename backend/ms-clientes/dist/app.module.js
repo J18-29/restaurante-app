@@ -8,27 +8,14 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppModule = void 0;
 const common_1 = require("@nestjs/common");
-const typeorm_1 = require("@nestjs/typeorm");
+const prisma_module_1 = require("./prisma/prisma.module");
 const cliente_module_1 = require("./modules/clientes/cliente.module");
-const cliente_entity_1 = require("./modules/clientes/entities/cliente.entity");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
 exports.AppModule = AppModule = __decorate([
     (0, common_1.Module)({
-        imports: [
-            typeorm_1.TypeOrmModule.forRoot({
-                type: 'postgres',
-                host: process.env.DB_HOST || 'localhost',
-                port: Number(process.env.DB_PORT) || 5432,
-                username: process.env.DB_USER || process.env.DB_USERNAME || 'postgres',
-                password: process.env.DB_PASSWORD || 'postgres123',
-                database: process.env.DB_NAME || process.env.DB_DATABASE || 'restaurante_db',
-                entities: [cliente_entity_1.ClienteEntity],
-                synchronize: process.env.DB_SYNC !== 'false',
-            }),
-            cliente_module_1.ClienteModule,
-        ],
+        imports: [prisma_module_1.PrismaModule, cliente_module_1.ClienteModule],
     })
 ], AppModule);
 //# sourceMappingURL=app.module.js.map
