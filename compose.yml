@@ -1,4 +1,26 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: restaurante_postgres
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres123}
+      POSTGRES_DB: ${DB_NAME:-restaurante_db}
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-restaurante_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - restaurante-net
+
   nginx:
     image: nginx:1.27-alpine
     container_name: restaurante-nginx
@@ -9,8 +31,34 @@ services:
     depends_on:
       - ms-clientes
       - ms-compras
+      - ms-empleados
+      - ms-productos
+      - ms-comandas
+      - ms-eventos
+      - ms-contracts
+      - ms-gateway
     security_opt:
       - no-new-privileges:true
+    networks:
+      - restaurante-net
+
+  ms-empleados:
+    build:
+      context: ./backend/ms-empleados
+      dockerfile: Dockerfile
+    image: restaurante-ms-empleados:segura
+    container_name: restaurante-ms-empleados
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_EMPLEADOS:-3001}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       - restaurante-net
 
@@ -21,9 +69,52 @@ services:
     image: restaurante-ms-clientes:segura
     container_name: restaurante-ms-clientes
     env_file:
-      - ./backend/ms-clientes/.env
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_CLIENTES:-3002}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - restaurante-net
+
+  ms-productos:
+    build:
+      context: ./backend/ms-productos
+      dockerfile: Dockerfile
+    image: restaurante-ms-productos:segura
+    container_name: restaurante-ms-productos
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_PRODUCTOS:-3003}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - restaurante-net
+
+  ms-comandas:
+    build:
+      context: ./backend/ms-comandas
+      dockerfile: Dockerfile
+    image: restaurante-ms-comandas:segura
+    container_name: restaurante-ms-comandas
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_COMANDAS:-3004}
+    depends_on:
+      postgres:
+        condition: service_healthy
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -38,15 +129,89 @@ services:
     image: restaurante-ms-compras:segura
     container_name: restaurante-ms-compras
     env_file:
-      - ./backend/ms-compras/.env
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_COMPRAS:-3005}
+    depends_on:
+      postgres:
+        condition: service_healthy
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     networks:
       - restaurante-net
+
+  ms-eventos:
+    build:
+      context: ./backend/ms-eventos
+      dockerfile: Dockerfile
+    image: restaurante-ms-eventos:segura
+    container_name: restaurante-ms-eventos
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_EVENTOS:-3006}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - restaurante-net
+
+  ms-contracts:
+    build:
+      context: ./backend/ms-contracts
+      dockerfile: Dockerfile
+    image: restaurante-ms-contracts:segura
+    container_name: restaurante-ms-contracts
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_CONTRACTS:-3007}
+      EMPLEADOS_SERVICE_URL: http://ms-empleados:3001
+      CLIENTES_SERVICE_URL: http://ms-clientes:3002
+      PRODUCTOS_SERVICE_URL: http://ms-productos:3003
+      COMANDAS_SERVICE_URL: http://ms-comandas:3004
+      COMPRAS_SERVICE_URL: http://ms-compras:3005
+      EVENTOS_SERVICE_URL: http://ms-eventos:3006
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - restaurante-net
+
+  ms-gateway:
+    build:
+      context: ./backend/ms-gateway
+      dockerfile: Dockerfile
+    image: restaurante-ms-gateway:segura
+    container_name: restaurante-ms-gateway
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: ${PORT_GATEWAY:-3010}
+      CLIENTES_SERVICE_URL: http://ms-clientes:3002
+      EMPLEADOS_SERVICE_URL: http://ms-empleados:3001
+    depends_on:
+      - ms-clientes
+      - ms-empleados
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - restaurante-net
+
+volumes:
+  postgres_data:
 
 networks:
   restaurante-net:

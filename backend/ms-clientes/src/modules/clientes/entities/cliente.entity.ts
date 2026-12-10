@@ -1,30 +1,34 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 
-@Entity('clients')
-export class ClienteEntity {
+@Entity('clientes')
+export class Cliente {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ type: 'varchar', length: 120 })
+  @Column({ type: 'varchar', length: 255 })
   nombre: string;
 
-  @Column({ type: 'varchar', length: 150, unique: true, nullable: true })
-  email?: string;
+  @Column({ type: 'varchar', length: 255, nullable: true, unique: true })
+  email: string | null;
 
-  @Column({ type: 'varchar', length: 30, nullable: true })
-  telefono?: string;
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  telefono: string | null;
 
   @Column({ type: 'text', nullable: true })
-  notas?: string;
+  notas: string | null;
 
   @Column({ type: 'int', default: 0 })
   puntos: number;
 
-  @CreateDateColumn({ name: 'creado_en' })
-  creado_en: Date;
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
 }

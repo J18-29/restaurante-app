@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
-import { PrismaModule } from '../../prisma/prisma.module'; // ajusta la ruta según dónde crees PrismaModule
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Cliente } from './entities/cliente.entity';
 import { ClienteController } from './cliente.controller';
 import { ClienteService } from './cliente.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [TypeOrmModule.forFeature([Cliente])],
   controllers: [ClienteController],
   providers: [ClienteService],
   exports: [ClienteService],

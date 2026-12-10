@@ -6,7 +6,9 @@ import {
   InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Cliente } from './entities/cliente.entity';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
 
@@ -14,23 +16,26 @@ import { UpdateClienteDto } from './dto/update-cliente.dto';
 export class ClienteService {
   private readonly logger = new Logger(ClienteService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @InjectRepository(Cliente)
+    private readonly clienteRepo: Repository<Cliente>,
+  ) {}
 
   async findAll() {
     try {
-      return await this.prisma.cliente.findMany({
-        orderBy: { id: 'asc' },
+      return await this.clienteRepo.find({
+        order: { id: 'ASC' },
       });
     } catch (error: any) {
       this.logger.error(
-        `Error en findAll -> code: ${error?.code ?? 'N/A'} | meta: ${JSON.stringify(error?.meta ?? {})} | message: ${error?.message}`,
+        `Error en findAll -> code: ${error?.code ?? 'N/A'} | message: ${error?.message}`,
       );
       throw new InternalServerErrorException('Error al consultar clientes');
     }
   }
 
   async findOne(id: number) {
-    const cliente = await this.prisma.cliente.findUnique({
+    const cliente = await this.clienteRepo.findOne({
       where: { id },
     });
     if (!cliente) {
@@ -45,7 +50,7 @@ export class ClienteService {
     }
 
     if (dto.email) {
-      const existe = await this.prisma.cliente.findUnique({
+      const existe = await this.clienteRepo.findOne({
         where: { email: dto.email },
       });
       if (existe) {
@@ -53,15 +58,15 @@ export class ClienteService {
       }
     }
 
-    const guardado = await this.prisma.cliente.create({
-      data: {
-        nombre: dto.nombre,
-        email: dto.email,
-        telefono: dto.telefono,
-        notas: dto.notas,
-        puntos: dto.puntos ?? 0,
-      },
+    const nuevo = this.clienteRepo.create({
+      nombre: dto.nombre,
+      email: dto.email ?? null,
+      telefono: dto.telefono ?? null,
+      notas: dto.notas ?? null,
+      puntos: dto.puntos ?? 0,
     });
+
+    const guardado = await this.clienteRepo.save(nuevo);
 
     return {
       mensaje: 'Cliente creado correctamente',
@@ -73,7 +78,7 @@ export class ClienteService {
     const cliente = await this.findOne(id);
 
     if (dto.email && dto.email !== cliente.email) {
-      const emailEnUso = await this.prisma.cliente.findUnique({
+      const emailEnUso = await this.clienteRepo.findOne({
         where: { email: dto.email },
       });
       if (emailEnUso) {
@@ -81,16 +86,13 @@ export class ClienteService {
       }
     }
 
-    const actualizado = await this.prisma.cliente.update({
-      where: { id },
-      data: {
-        ...(dto.nombre !== undefined && { nombre: dto.nombre }),
-        ...(dto.email !== undefined && { email: dto.email }),
-        ...(dto.telefono !== undefined && { telefono: dto.telefono }),
-        ...(dto.notas !== undefined && { notas: dto.notas }),
-        ...(dto.puntos !== undefined && { puntos: dto.puntos }),
-      },
-    });
+    if (dto.nombre !== undefined) cliente.nombre = dto.nombre;
+    if (dto.email !== undefined) cliente.email = dto.email;
+    if (dto.telefono !== undefined) cliente.telefono = dto.telefono;
+    if (dto.notas !== undefined) cliente.notas = dto.notas;
+    if (dto.puntos !== undefined) cliente.puntos = dto.puntos;
+
+    const actualizado = await this.clienteRepo.save(cliente);
 
     return {
       mensaje: 'Cliente actualizado correctamente',
@@ -100,9 +102,7 @@ export class ClienteService {
 
   async remove(id: number) {
     const cliente = await this.findOne(id);
-    await this.prisma.cliente.delete({
-      where: { id: cliente.id },
-    });
+    await this.clienteRepo.remove(cliente);
     return { mensaje: 'Cliente eliminado correctamente' };
   }
 }
