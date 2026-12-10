@@ -63,7 +63,6 @@ export class ClienteService {
       email: dto.email ?? null,
       telefono: dto.telefono ?? null,
       notas: dto.notas ?? null,
-      puntos: dto.puntos ?? 0,
     });
 
     const guardado = await this.clienteRepo.save(nuevo);
@@ -90,7 +89,6 @@ export class ClienteService {
     if (dto.email !== undefined) cliente.email = dto.email;
     if (dto.telefono !== undefined) cliente.telefono = dto.telefono;
     if (dto.notas !== undefined) cliente.notas = dto.notas;
-    if (dto.puntos !== undefined) cliente.puntos = dto.puntos;
 
     const actualizado = await this.clienteRepo.save(cliente);
 
