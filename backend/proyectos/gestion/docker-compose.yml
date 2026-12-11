@@ -23,6 +23,7 @@ services:
       DB_PORT: "5432"
       DB_NAME: ${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "${GESTION_NODE_PORT}:3010"
     depends_on:
