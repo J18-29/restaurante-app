@@ -1,0 +1,50 @@
+services:
+  gestion-postgres:
+    image: restaurante-gestion-postgres:latest
+    container_name: restaurante-gestion-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${GESTION_POSTGRES_PORT}:5432"
+    volumes:
+      - gestion_pgdata:/var/lib/postgresql/data
+    networks:
+      - gestion_net
+    restart: unless-stopped
+
+  gestion-node:
+    image: restaurante-gestion-node:latest
+    container_name: restaurante-gestion-node
+    environment:
+      PORT: "3010"
+      DB_HOST: gestion-postgres
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+    ports:
+      - "${GESTION_NODE_PORT}:3010"
+    depends_on:
+      - gestion-postgres
+    networks:
+      - gestion_net
+    restart: unless-stopped
+
+  gestion-nginx:
+    image: restaurante-gestion-nginx:latest
+    container_name: restaurante-gestion-nginx
+    ports:
+      - "${GESTION_NGINX_PORT}:80"
+    depends_on:
+      - gestion-node
+    networks:
+      - gestion_net
+    restart: unless-stopped
+
+volumes:
+  gestion_pgdata:
+
+networks:
+  gestion_net:
+    driver: bridge

@@ -1,4 +1,4 @@
-FROM morgadoberruezo/imgbase:latest
+FROM restaurante-base:latest
 
 ENV RUTA=ciber
 
