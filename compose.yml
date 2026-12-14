@@ -44,7 +44,7 @@ services:
 
   ms-empleados:
     build:
-      context: ./backend/proyectos/ms-empleados
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-empleados
       dockerfile: Dockerfile
     image: restaurante-ms-empleados:segura
     container_name: restaurante-ms-empleados
@@ -64,7 +64,7 @@ services:
 
   ms-clientes:
     build:
-      context: ./backend/proyectos/ms-clientes
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-clientes
       dockerfile: Dockerfile
     image: restaurante-ms-clientes:segura
     container_name: restaurante-ms-clientes
@@ -85,7 +85,7 @@ services:
 
   ms-productos:
     build:
-      context: ./backend/proyectos/ms-productos
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-productos
       dockerfile: Dockerfile
     image: restaurante-ms-productos:segura
     container_name: restaurante-ms-productos
@@ -105,7 +105,7 @@ services:
 
   ms-comandas:
     build:
-      context: ./backend/proyectos/ms-comandas
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-comandas
       dockerfile: Dockerfile
     image: restaurante-ms-comandas:segura
     container_name: restaurante-ms-comandas
@@ -125,7 +125,7 @@ services:
 
   ms-compras:
     build:
-      context: ./backend/proyectos/ms-compras
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-compras
       dockerfile: Dockerfile
     image: restaurante-ms-compras:segura
     container_name: restaurante-ms-compras
@@ -145,7 +145,7 @@ services:
 
   ms-eventos:
     build:
-      context: ./backend/proyectos/ms-eventos
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-eventos
       dockerfile: Dockerfile
     image: restaurante-ms-eventos:segura
     container_name: restaurante-ms-eventos
@@ -165,7 +165,7 @@ services:
 
   ms-contracts:
     build:
-      context: ./backend/proyectos/ms-contracts
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-contracts
       dockerfile: Dockerfile
     image: restaurante-ms-contracts:segura
     container_name: restaurante-ms-contracts
@@ -191,7 +191,7 @@ services:
 
   ms-gateway:
     build:
-      context: ./backend/proyectos
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela
       dockerfile: ms-gateway/Dockerfile
     image: restaurante-ms-gateway:segura
     container_name: restaurante-ms-gateway
@@ -210,6 +210,7 @@ services:
       - ALL
     networks:
       - restaurante-net
+
 volumes:
   postgres_data:
 
