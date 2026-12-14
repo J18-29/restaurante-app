@@ -72,6 +72,7 @@ services:
       - ./backend/.env
     environment:
       PORT: ${PORT_CLIENTES:-3002}
+      MS_CLIENTES_TCP_PORT: ${MS_CLIENTES_TCP_PORT:-3102}
     depends_on:
       postgres:
         condition: service_healthy
@@ -190,8 +191,8 @@ services:
 
   ms-gateway:
     build:
-      context: ./backend/proyectos/ms-gateway
-      dockerfile: Dockerfile
+      context: ./backend/proyectos
+      dockerfile: ms-gateway/Dockerfile
     image: restaurante-ms-gateway:segura
     container_name: restaurante-ms-gateway
     env_file:
@@ -209,7 +210,6 @@ services:
       - ALL
     networks:
       - restaurante-net
-
 volumes:
   postgres_data:
 
