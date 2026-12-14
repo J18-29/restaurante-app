@@ -1,24 +1,34 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "Configurando reglas de cortafuegos (UFW) para el restaurante..."
+make_firewall() {
+  LOGS="${LOGS:-/root/devops/logs/logs.txt}"
+  mkdir -p "$(dirname "$LOGS")"
+  touch "$LOGS"
 
-ufw --force reset
-ufw default deny incoming
-ufw default allow outgoing
+  echo "Configurando firewall en el contenedor..." >> "$LOGS"
 
-ufw allow 22/tcp comment 'SSH administracion restaurante'
-ufw allow 80/tcp comment 'HTTP restaurante'
-ufw allow 443/tcp comment 'HTTPS restaurante'
-ufw allow 8080/tcp comment 'Nginx Proxy Restaurante'
-ufw allow 8085/tcp comment 'Nginx Gestion Restaurante'
-ufw allow 3010/tcp comment 'Node Gestion Restaurante'
-ufw allow 16686/tcp comment 'Jaeger UI'
-ufw allow 4317:4318/tcp comment 'Jaeger OTLP'
+  if ! command -v iptables >/dev/null 2>&1; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends iptables
+    rm -rf /var/lib/apt/lists/*
+  fi
 
-# ufw allow from 172.16.0.0/12 to any port 5432 proto tcp comment 'PostgreSQL interno restaurante'
-# ufw allow from 172.16.0.0/12 to any port 3000:3010 proto tcp comment 'Microservicios internos restaurante'
+  # Limpiar reglas anteriores de INPUT
+  iptables -F INPUT
 
-ufw --force enable
-ufw status verbose
-ss -tulnp
+  # Permitir tráfico local (loopback) y conexiones establecidas/relacionadas
+  iptables -A INPUT -i lo -j ACCEPT
+  iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+  # Permitir SSH (22) y HTTP (80)
+  iptables -A INPUT -p tcp --dport 22 -j ACCEPT
+  iptables -A INPUT -p tcp --dport 80 -j ACCEPT
+
+  # Política por defecto: descartar el resto de tráfico entrante
+  iptables -P INPUT DROP
+
+  echo "Firewall configurado correctamente (SSH 22, HTTP 80)" >> "$LOGS"
+}
+
+make_firewall
