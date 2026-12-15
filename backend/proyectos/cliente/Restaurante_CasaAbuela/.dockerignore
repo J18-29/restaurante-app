@@ -1,0 +1,8 @@
+**/node_modules
+**/.git
+ms-compras/dist
+ms-comandas/dist
+ms-eventos/dist
+ms-productos/dist
+ms-clientes/dist
+ms-empleados/dist

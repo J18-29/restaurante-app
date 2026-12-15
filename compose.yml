@@ -85,8 +85,8 @@ services:
 
   ms-productos:
     build:
-      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-productos
-      dockerfile: Dockerfile
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela
+      dockerfile: ms-productos/Dockerfile
     image: restaurante-ms-productos:segura
     container_name: restaurante-ms-productos
     env_file:
@@ -105,8 +105,8 @@ services:
 
   ms-comandas:
     build:
-      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-comandas
-      dockerfile: Dockerfile
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela
+      dockerfile: ms-comandas/Dockerfile
     image: restaurante-ms-comandas:segura
     container_name: restaurante-ms-comandas
     env_file:
@@ -125,8 +125,8 @@ services:
 
   ms-compras:
     build:
-      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-compras
-      dockerfile: Dockerfile
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela
+      dockerfile: ms-compras/Dockerfile
     image: restaurante-ms-compras:segura
     container_name: restaurante-ms-compras
     env_file:
@@ -145,8 +145,8 @@ services:
 
   ms-eventos:
     build:
-      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela/ms-eventos
-      dockerfile: Dockerfile
+      context: ./backend/proyectos/cliente/Restaurante_CasaAbuela
+      dockerfile: ms-eventos/Dockerfile
     image: restaurante-ms-eventos:segura
     container_name: restaurante-ms-eventos
     env_file:
