@@ -6,7 +6,12 @@ export default defineConfig({
   server: {
     allowedHosts: true,
     proxy: {
-      '/api': 'http://localhost:3000'
-    }
-  }
+      '/api/gateway': {
+        target: 'http://localhost:3010',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/gateway/, ''),
+      },
+      '/api': 'http://localhost:3000',
+    },
+  },
 })

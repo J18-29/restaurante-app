@@ -1,14 +1,14 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-// Importamos los iconos de Font Awesome que vamos a usar
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { 
-    faHouse, 
-    faLock, 
-    faArrowLeft, 
-    faUtensils, 
-    faBellConcierge, 
-    faTruckFast 
+import {
+    faHouse,
+    faLock,
+    faArrowLeft,
+    faUtensils,
+    faBellConcierge,
+    faTruckFast,
+    faShieldHalved,
 } from '@fortawesome/free-solid-svg-icons';
 
 const Navbar = () => {
@@ -28,7 +28,7 @@ const Navbar = () => {
         if (pin === '1234') {
             navigate('/cocina');
         } else if (pin !== null) {
-            alert(' Clave incorrecta. Acceso denegado.');
+            alert('Clave incorrecta. Acceso denegado.');
         }
     };
 
@@ -58,6 +58,7 @@ const Navbar = () => {
                             Volver al Inicio
                         </Link>
                         <button
+                            type="button"
                             onClick={handleStaffAccess}
                             className="bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white px-3 py-2 rounded-xl text-xs font-bold transition-all border border-slate-700 cursor-pointer shadow-sm flex items-center gap-2"
                         >
@@ -66,7 +67,7 @@ const Navbar = () => {
                         </button>
                     </div>
                 ) : (
-                    // Barra de herramientas interna para cocina, sala y ERP de proveedores
+                    // Barra de herramientas interna para cocina, sala, proveedores y administración
                     <div className="flex gap-2 flex-wrap items-center">
                         <Link
                             to="/carta"
@@ -77,12 +78,12 @@ const Navbar = () => {
                         </Link>
 
                         <span className="text-slate-700 font-bold hidden md:inline">|</span>
-                        
+
                         <Link
                             to="/cocina"
                             className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-                                location.pathname === '/cocina' 
-                                    ? 'bg-amber-500 text-slate-950 shadow-lg' 
+                                location.pathname === '/cocina'
+                                    ? 'bg-amber-500 text-slate-950 shadow-lg'
                                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
                             }`}
                         >
@@ -93,8 +94,8 @@ const Navbar = () => {
                         <Link
                             to="/camarero"
                             className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-                                location.pathname === '/camarero' 
-                                    ? 'bg-amber-500 text-slate-950 shadow-lg' 
+                                location.pathname === '/camarero'
+                                    ? 'bg-amber-500 text-slate-950 shadow-lg'
                                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
                             }`}
                         >
@@ -105,13 +106,25 @@ const Navbar = () => {
                         <Link
                             to="/proveedores"
                             className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-                                location.pathname === '/proveedores' 
-                                    ? 'bg-amber-500 text-slate-950 shadow-lg' 
+                                location.pathname === '/proveedores'
+                                    ? 'bg-amber-500 text-slate-950 shadow-lg'
                                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
                             }`}
                         >
                             <FontAwesomeIcon icon={faTruckFast} />
                             Proveedores (ERP)
+                        </Link>
+
+                        <Link
+                            to="/admin"
+                            className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
+                                location.pathname === '/admin'
+                                    ? 'bg-amber-500 text-slate-950 shadow-lg'
+                                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                            }`}
+                        >
+                            <FontAwesomeIcon icon={faShieldHalved} />
+                            Administración
                         </Link>
                     </div>
                 )}

@@ -86,6 +86,30 @@ const normalizeEvent = (ev) => {
   };
 };
 
+const normalizeClient = (client) => {
+  if (!client || typeof client !== 'object') return null;
+  return {
+    ...client,
+    id: client.id ?? client.nif ?? null,
+    nif: client.nif ?? client.dni ?? client.id ?? '',
+    nombre: client.nombre ?? client.name ?? 'Sin nombre',
+    email: client.email ?? '',
+    telefono: client.telefono ?? client.phone ?? '',
+  };
+};
+
+const normalizeEmployee = (emp) => {
+  if (!emp || typeof emp !== 'object') return null;
+  return {
+    ...emp,
+    id: emp.id ?? emp.nif ?? null,
+    nif: emp.nif ?? emp.dni ?? emp.id ?? '',
+    nombre: emp.nombre ?? emp.name ?? 'Sin nombre',
+    email: emp.email ?? '',
+    rol: emp.rol ?? emp.role ?? 'empleado',
+  };
+};
+
 // --- PRODUCTOS (ms-productos :3003) ---
 
 export const getProducts = async () => {
@@ -290,13 +314,37 @@ export const deleteEvent = async (id) => {
 export const getClients = async () => {
   const response = await fetch(`${URLS.gateway}/clientes`);
   if (!response.ok) throw new Error('Error al obtener clientes');
-  return await response.json();
+  const data = await response.json();
+  const list = Array.isArray(data) ? data : [];
+  return list.map(normalizeClient).filter(Boolean);
+};
+
+export const getClientByNif = async (nif) => {
+  const cleanNif = String(nif ?? '').trim();
+  if (!cleanNif) return null;
+  const response = await fetch(`${URLS.gateway}/clientes/${encodeURIComponent(cleanNif)}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Error al consultar el cliente');
+  const data = await response.json();
+  return normalizeClient(data);
 };
 
 export const getEmployees = async () => {
   const response = await fetch(`${URLS.gateway}/empleados`);
   if (!response.ok) throw new Error('Error al obtener empleados');
-  return await response.json();
+  const data = await response.json();
+  const list = Array.isArray(data) ? data : [];
+  return list.map(normalizeEmployee).filter(Boolean);
+};
+
+export const getEmployeeByNif = async (nif) => {
+  const cleanNif = String(nif ?? '').trim();
+  if (!cleanNif) return null;
+  const response = await fetch(`${URLS.gateway}/empleados/${encodeURIComponent(cleanNif)}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Error al consultar el empleado');
+  const data = await response.json();
+  return normalizeEmployee(data);
 };
 
 // --- CONTRATOS Y ESTADO DE MICROSERVICIOS (ms-contracts :3007) ---
