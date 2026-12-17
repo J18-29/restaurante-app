@@ -235,8 +235,10 @@ export const createPurchase = async (purchaseData) => {
 };
 
 export const markPurchaseReceived = async (id) => {
-  const response = await fetch(`${URLS.compras}/ordenes-compra/${id}/recibido`, {
+  const response = await fetch(`${URLS.compras}/ordenes-compra/${id}`, {
     method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ estado: 'RECIBIDA' }),
   });
   if (!response.ok) throw new Error('Error al marcar como recibido');
   return await response.json();
@@ -312,11 +314,16 @@ export const deleteEvent = async (id) => {
 // --- CLIENTES Y EMPLEADOS VÍA API GATEWAY (ms-gateway :3010) ---
 
 export const getClients = async () => {
-  const response = await fetch(`${URLS.gateway}/clientes`);
-  if (!response.ok) throw new Error('Error al obtener clientes');
-  const data = await response.json();
-  const list = Array.isArray(data) ? data : [];
-  return list.map(normalizeClient).filter(Boolean);
+  try {
+    const response = await fetch(`${URLS.gateway}/clientes`);
+    if (!response.ok) throw new Error('Error al obtener clientes');
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : [];
+    return list.map(normalizeClient).filter(Boolean);
+  } catch (error) {
+    console.error('Error al cargar clientes desde gateway:', error);
+    return [];
+  }
 };
 
 export const getClientByNif = async (nif) => {
@@ -330,11 +337,16 @@ export const getClientByNif = async (nif) => {
 };
 
 export const getEmployees = async () => {
-  const response = await fetch(`${URLS.gateway}/empleados`);
-  if (!response.ok) throw new Error('Error al obtener empleados');
-  const data = await response.json();
-  const list = Array.isArray(data) ? data : [];
-  return list.map(normalizeEmployee).filter(Boolean);
+  try {
+    const response = await fetch(`${URLS.gateway}/empleados`);
+    if (!response.ok) throw new Error('Error al obtener empleados');
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : [];
+    return list.map(normalizeEmployee).filter(Boolean);
+  } catch (error) {
+    console.error('Error al cargar empleados desde gateway:', error);
+    return [];
+  }
 };
 
 export const getEmployeeByNif = async (nif) => {
