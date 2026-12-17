@@ -20,7 +20,9 @@ import {
   getClientByNif,
   getEmployees,
   getEmployeeByNif,
+  getCategories,
 } from '../services/api';
+import CategoriasManager from '../components/CategoriasManager';
 
 const INITIAL_PRODUCT_FORM = {
   nombre: '',
@@ -92,6 +94,7 @@ export default function AdminView() {
     plato_estrella: 'N/A',
   });
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [events, setEvents] = useState([]);
@@ -164,6 +167,24 @@ export default function AdminView() {
     });
   }, [employees, employeeFilter, employeeRoleFilter]);
 
+  const resolveCategoryName = (prod) => {
+    if (typeof prod?.categoria === 'string' && prod.categoria.trim()) {
+      return prod.categoria;
+    }
+    if (prod?.categoria?.nombre) {
+      return prod.categoria.nombre;
+    }
+    if (prod?.category?.nombre) {
+      return prod.category.nombre;
+    }
+    const catId = Number(prod?.category_id ?? prod?.categoryId);
+    if (Number.isFinite(catId)) {
+      const match = categories.find((c) => Number(c.id) === catId);
+      if (match?.nombre) return match.nombre;
+    }
+    return '—';
+  };
+
   const loadGatewayData = async () => {
     setLoadingGateway(true);
     try {
@@ -191,15 +212,20 @@ export default function AdminView() {
   const loadData = async () => {
     setErrorMsg('');
     try {
-      const [statsData, prodData, supData, purData, eventsData] = await Promise.all([
-        getAdminStats(),
-        getProducts(),
-        getSuppliers(),
-        getPurchases(),
-        getEvents(false),
-      ]);
+      const [statsData, prodData, supData, purData, eventsData, categoriesRes] =
+        await Promise.all([
+          getAdminStats(),
+          getProducts(),
+          getSuppliers(),
+          getPurchases(),
+          getEvents(false),
+          typeof getCategories === 'function'
+            ? getCategories().catch(() => [])
+            : Promise.resolve([]),
+        ]);
       if (statsData) setStats(statsData);
       setProducts(Array.isArray(prodData) ? prodData : []);
+      setCategories(Array.isArray(categoriesRes) ? categoriesRes : []);
       setSuppliers(Array.isArray(supData) ? supData : []);
       setPurchases(Array.isArray(purData) ? purData : []);
       setEvents(Array.isArray(eventsData) ? eventsData : []);
@@ -264,12 +290,16 @@ export default function AdminView() {
         String(productForm.precio).replace(',', '.').trim(),
       );
       const categoryNum = Number(productForm.category_id);
+      const selectedCat = categories.find(
+        (cat) => Number(cat.id) === categoryNum,
+      );
 
       const payload = {
         ...productForm,
         precio: Number.isFinite(normalizedPrice) ? normalizedPrice : 0,
         category_id: categoryNum,
         categoryId: categoryNum,
+        categoria: selectedCat?.nombre ?? null,
         disponible: Boolean(productForm.disponible),
       };
 
@@ -516,6 +546,17 @@ export default function AdminView() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('categories')}
+          className={`px-4 py-2 font-semibold rounded-lg transition ${
+            activeTab === 'categories'
+              ? 'bg-amber-600 text-white'
+              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+          }`}
+        >
+          Categorías {categories.length > 0 ? `(${categories.length})` : ''}
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('purchases')}
           className={`px-4 py-2 font-semibold rounded-lg transition ${
             activeTab === 'purchases'
@@ -616,10 +657,20 @@ export default function AdminView() {
                 onChange={(e) => setProductForm({ ...productForm, category_id: e.target.value })}
                 className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-amber-500 outline-none"
               >
-                <option value="1">1. Entrantes y Tapas</option>
-                <option value="2">2. Platos de Cuchara y Principales</option>
-                <option value="3">3. Postres de Antaño</option>
-                <option value="4">4. Bodega y Bebidas</option>
+                {categories.length > 0 ? (
+                  categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.id}. {cat.nombre}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="1">1. Entrantes y Tapas</option>
+                    <option value="2">2. Platos de Cuchara y Principales</option>
+                    <option value="3">3. Postres de Antaño</option>
+                    <option value="4">4. Bodega y Bebidas</option>
+                  </>
+                )}
               </select>
               <button
                 type="submit"
@@ -666,7 +717,9 @@ export default function AdminView() {
                         {prod.nombre}
                         <p className="text-xs font-normal text-slate-400">{prod.descripcion}</p>
                       </td>
-                      <td className="p-4 text-sm text-slate-300">{prod.categoria}</td>
+                      <td className="p-4 text-sm text-slate-300">
+                        {resolveCategoryName(prod)}
+                      </td>
                       <td className="p-4 font-bold text-amber-400">{Number(prod.precio).toFixed(2)} €</td>
                       <td className="p-4">
                         <button
@@ -703,6 +756,13 @@ export default function AdminView() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* CONTENIDO: CATEGORÍAS */}
+      {activeTab === 'categories' && (
+        <div className="mb-8">
+          <CategoriasManager />
         </div>
       )}
 
@@ -849,13 +909,9 @@ export default function AdminView() {
                   type="time"
                   value={eventForm.hora}
                   onChange={(e) => setEventForm({ ...eventForm, hora: e.target.value })}
-                  required
                   className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-3">
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Tipo de evento</label>
                 <select
@@ -864,13 +920,13 @@ export default function AdminView() {
                   className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
                 >
                   <option value="otro">Otro</option>
-                  <option value="presentacion_plato">Presentación de plato</option>
-                  <option value="concierto">Concierto</option>
                   <option value="cata">Cata</option>
-                  <option value="tematico">Temático</option>
+                  <option value="concierto">Concierto</option>
+                  <option value="degustacion">Degustación</option>
+                  <option value="taller">Taller</option>
+                  <option value="temporada">Temporada</option>
                 </select>
               </div>
-
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Estado del evento</label>
                 <select
@@ -884,7 +940,6 @@ export default function AdminView() {
                   <option value="cancelado">Cancelado</option>
                 </select>
               </div>
-
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Ubicación</label>
                 <input
@@ -895,7 +950,6 @@ export default function AdminView() {
                   className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
                 />
               </div>
-
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Aforo máximo</label>
                 <input
@@ -907,22 +961,17 @@ export default function AdminView() {
                   className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-3">
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Precio entrada (€)</label>
                 <input
                   type="number"
                   step="0.01"
                   min="0"
-                  placeholder="0.00"
                   value={eventForm.precioEntrada}
                   onChange={(e) => setEventForm({ ...eventForm, precioEntrada: e.target.value })}
                   className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
                 />
               </div>
-
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Fecha fin (opcional)</label>
                 <input
@@ -932,7 +981,6 @@ export default function AdminView() {
                   className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
                 />
               </div>
-
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Hora fin (opcional)</label>
                 <input
@@ -944,45 +992,40 @@ export default function AdminView() {
               </div>
             </div>
 
-            <div className="mt-3">
-              <label className="block text-xs text-slate-400 mb-1">Descripción</label>
-              <textarea
-                rows="2"
-                placeholder="Descripción del evento, actividades, menú especial..."
-                value={eventForm.descripcion}
-                onChange={(e) => setEventForm({ ...eventForm, descripcion: e.target.value })}
-                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
+            <input
+              type="text"
+              placeholder="Descripción del evento, actividades, menú especial..."
+              value={eventForm.descripcion}
+              onChange={(e) => setEventForm({ ...eventForm, descripcion: e.target.value })}
+              className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full mt-3 focus:ring-2 focus:ring-amber-500 outline-none"
+            />
+
+            <label className="mt-3 inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(eventForm.destacado)}
+                onChange={(e) => setEventForm({ ...eventForm, destacado: e.target.checked })}
+                className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
               />
-            </div>
+              <span>Publicar / Destacar en agenda</span>
+            </label>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-              <label className="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={Boolean(eventForm.destacado)}
-                  onChange={(e) => setEventForm({ ...eventForm, destacado: e.target.checked })}
-                  className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
-                />
-                <span>Publicar / Destacar en agenda</span>
-              </label>
-
-              <div className="flex items-center gap-3">
-                {editingEventId && (
-                  <button
-                    type="button"
-                    onClick={handleCancelEditEvent}
-                    className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-lg px-4 py-2.5 transition"
-                  >
-                    Cancelar
-                  </button>
-                )}
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button
+                type="submit"
+                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-6 py-2.5 transition"
+              >
+                {editingEventId ? 'Guardar Cambios' : 'Crear Evento'}
+              </button>
+              {editingEventId && (
                 <button
-                  type="submit"
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-6 py-2.5 transition"
+                  type="button"
+                  onClick={handleCancelEditEvent}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-lg px-5 py-2.5 transition"
                 >
-                  {editingEventId ? 'Guardar Evento' : 'Crear Evento'}
+                  Cancelar
                 </button>
-              </div>
+              )}
             </div>
           </form>
 
@@ -999,18 +1042,18 @@ export default function AdminView() {
               <tbody className="divide-y divide-slate-800">
                 {events.map((ev) => (
                   <tr key={ev.id} className="hover:bg-slate-800/50 transition">
-                    <td className="p-4">
-                      <p className="font-semibold text-white">{ev.titulo}</p>
-                      <p className="text-xs text-slate-400">{ev.descripcion || ev.ubicacion || ''}</p>
+                    <td className="p-4 font-semibold text-white">
+                      {ev.titulo}
+                      <p className="text-xs font-normal text-slate-400">{ev.descripcion}</p>
                     </td>
                     <td className="p-4 text-sm text-slate-300">
-                      {ev.fecha} {ev.hora ? `· ${ev.hora}` : ''}
+                      {ev.fecha || '—'} {ev.hora ? `· ${ev.hora}` : ''}
                     </td>
                     <td className="p-4">
                       <select
                         value={ev.estado || 'programado'}
                         onChange={(e) => handleChangeEventEstado(ev.id, e.target.value)}
-                        className="bg-slate-800 border border-slate-700 text-amber-300 text-xs font-semibold rounded-lg px-2.5 py-1.5"
+                        className="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-amber-500"
                       >
                         <option value="programado">Programado</option>
                         <option value="en_curso">En curso</option>
@@ -1042,165 +1085,125 @@ export default function AdminView() {
         </div>
       )}
 
-      {/* CONTENIDO: CLIENTES (ms-gateway -> ms-clientes) */}
+      {/* CONTENIDO: CLIENTES */}
       {activeTab === 'clients' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <form
-              onSubmit={handleLookupClientByNif}
-              className="bg-slate-900 p-6 rounded-2xl border border-slate-800"
-            >
-              <h2 className="text-lg font-bold text-amber-400 mb-3">
-                Consultar Cliente por NIF / ID
-              </h2>
-              <div className="flex gap-3">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-wrap items-end justify-between gap-4">
+            <form onSubmit={handleLookupClientByNif} className="flex flex-wrap items-end gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Buscar cliente por NIF / ID</label>
                 <input
                   type="text"
-                  placeholder="Ej. 1 o 12345678A"
+                  placeholder="Ej. 12345678A"
                   value={clientNifQuery}
                   onChange={(e) => setClientNifQuery(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 flex-1 focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
                 />
-                <button
-                  type="submit"
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-5 py-2.5 transition"
-                >
-                  Buscar
-                </button>
               </div>
-              {clientLookupMsg && (
-                <p className="mt-3 text-sm text-amber-300">{clientLookupMsg}</p>
-              )}
-              {selectedClient && (
-                <div className="mt-4 p-4 rounded-xl bg-slate-800/80 border border-slate-700 text-sm space-y-1">
-                  <p className="font-bold text-white">{selectedClient.nombre}</p>
-                  <p className="text-slate-300">NIF / ID: {selectedClient.nif || selectedClient.id}</p>
-                  {selectedClient.email && (
-                    <p className="text-slate-400">Email: {selectedClient.email}</p>
-                  )}
-                  {selectedClient.telefono && (
-                    <p className="text-slate-400">Teléfono: {selectedClient.telefono}</p>
-                  )}
-                </div>
-              )}
+              <button
+                type="submit"
+                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-4 py-2.5 transition"
+              >
+                Consultar NIF
+              </button>
             </form>
 
-            <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-amber-400 mb-3">
-                  Filtrar Listado de Clientes
-                </h2>
-                <input
-                  type="text"
-                  placeholder="Filtrar por nombre, NIF, email o teléfono..."
-                  value={clientFilter}
-                  onChange={(e) => setClientFilter(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-              <p className="text-xs text-slate-400 mt-3">
-                Mostrando {filteredClients.length} de {clients.length} clientes vía Gateway
-              </p>
+            <div className="min-w-[220px]">
+              <label className="block text-xs text-slate-400 mb-1">Filtrar listado</label>
+              <input
+                type="search"
+                placeholder="Nombre, NIF, email..."
+                value={clientFilter}
+                onChange={(e) => setClientFilter(e.target.value)}
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full outline-none focus:ring-2 focus:ring-amber-500"
+              />
             </div>
           </div>
 
-          <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
-            {loadingGateway && clients.length === 0 ? (
-              <p className="p-6 text-slate-400 text-sm">Cargando clientes...</p>
-            ) : filteredClients.length === 0 ? (
-              <p className="p-6 text-slate-400 text-sm">
-                No hay clientes disponibles o que coincidan con el filtro.
+          {clientLookupMsg && (
+            <p className="text-sm text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3">
+              {clientLookupMsg}
+            </p>
+          )}
+
+          {selectedClient && (
+            <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 text-sm">
+              <p className="font-bold text-amber-400 mb-1">Cliente encontrado</p>
+              <p className="text-white">
+                {selectedClient.nombre} · NIF: {selectedClient.nif} · {selectedClient.email || 'Sin email'} · {selectedClient.telefono || 'Sin teléfono'}
               </p>
-            ) : (
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-slate-800 text-amber-400">
+            </div>
+          )}
+
+          <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-slate-800 text-amber-400">
+                <tr>
+                  <th className="p-4">NIF / ID</th>
+                  <th className="p-4">Nombre</th>
+                  <th className="p-4">Email</th>
+                  <th className="p-4">Teléfono</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {loadingGateway && clients.length === 0 ? (
                   <tr>
-                    <th className="p-4">NIF / ID</th>
-                    <th className="p-4">Nombre</th>
-                    <th className="p-4">Email</th>
-                    <th className="p-4">Teléfono</th>
+                    <td colSpan={4} className="p-6 text-center text-slate-400">
+                      Cargando clientes...
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {filteredClients.map((client, idx) => (
-                    <tr
-                      key={client.id ?? client.nif ?? idx}
-                      className="hover:bg-slate-800/50 transition"
-                    >
-                      <td className="p-4 font-mono text-sm text-amber-300">
-                        {client.nif || client.id || '—'}
-                      </td>
+                ) : filteredClients.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="p-6 text-center text-slate-400">
+                      No hay clientes para mostrar.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredClients.map((client, idx) => (
+                    <tr key={client.id ?? client.nif ?? idx} className="hover:bg-slate-800/50 transition">
+                      <td className="p-4 font-mono text-xs text-slate-300">{client.nif || client.id || '—'}</td>
                       <td className="p-4 font-semibold text-white">{client.nombre}</td>
-                      <td className="p-4 text-sm text-slate-300">{client.email || '—'}</td>
-                      <td className="p-4 text-sm text-slate-300">{client.telefono || '—'}</td>
+                      <td className="p-4 text-slate-300">{client.email || '—'}</td>
+                      <td className="p-4 text-slate-300">{client.telefono || '—'}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
-      {/* CONTENIDO: EMPLEADOS (ms-gateway -> ms-empleados) */}
+      {/* CONTENIDO: EMPLEADOS */}
       {activeTab === 'employees' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <form
-              onSubmit={handleLookupEmployeeByNif}
-              className="bg-slate-900 p-6 rounded-2xl border border-slate-800"
-            >
-              <h2 className="text-lg font-bold text-amber-400 mb-3">
-                Consultar Empleado por NIF / ID
-              </h2>
-              <div className="flex gap-3">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-wrap items-end justify-between gap-4">
+            <form onSubmit={handleLookupEmployeeByNif} className="flex flex-wrap items-end gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Buscar empleado por NIF / ID</label>
                 <input
                   type="text"
-                  placeholder="Ej. 1 o 87654321B"
+                  placeholder="Ej. 87654321B"
                   value={employeeNifQuery}
                   onChange={(e) => setEmployeeNifQuery(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 flex-1 focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
                 />
-                <button
-                  type="submit"
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-5 py-2.5 transition"
-                >
-                  Buscar
-                </button>
               </div>
-              {employeeLookupMsg && (
-                <p className="mt-3 text-sm text-amber-300">{employeeLookupMsg}</p>
-              )}
-              {selectedEmployee && (
-                <div className="mt-4 p-4 rounded-xl bg-slate-800/80 border border-slate-700 text-sm space-y-1">
-                  <p className="font-bold text-white">{selectedEmployee.nombre}</p>
-                  <p className="text-slate-300">
-                    NIF / ID: {selectedEmployee.nif || selectedEmployee.id}
-                  </p>
-                  <p className="text-amber-300">Rol: {selectedEmployee.rol}</p>
-                  {selectedEmployee.email && (
-                    <p className="text-slate-400">Email: {selectedEmployee.email}</p>
-                  )}
-                </div>
-              )}
+              <button
+                type="submit"
+                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-4 py-2.5 transition"
+              >
+                Consultar NIF
+              </button>
             </form>
 
-            <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-3">
-              <h2 className="text-lg font-bold text-amber-400">
-                Filtrar Equipo de Empleados
-              </h2>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <input
-                  type="text"
-                  placeholder="Buscar por nombre, NIF o email..."
-                  value={employeeFilter}
-                  onChange={(e) => setEmployeeFilter(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 flex-1 focus:ring-2 focus:ring-amber-500 outline-none"
-                />
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Rol</label>
                 <select
                   value={employeeRoleFilter}
                   onChange={(e) => setEmployeeRoleFilter(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
                 >
                   {employeeRoles.map((role) => (
                     <option key={role} value={role}>
@@ -1209,50 +1212,69 @@ export default function AdminView() {
                   ))}
                 </select>
               </div>
-              <p className="text-xs text-slate-400">
-                Mostrando {filteredEmployees.length} de {employees.length} empleados vía Gateway
-              </p>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Filtrar listado</label>
+                <input
+                  type="search"
+                  placeholder="Nombre, NIF, email..."
+                  value={employeeFilter}
+                  onChange={(e) => setEmployeeFilter(e.target.value)}
+                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
-            {loadingGateway && employees.length === 0 ? (
-              <p className="p-6 text-slate-400 text-sm">Cargando empleados...</p>
-            ) : filteredEmployees.length === 0 ? (
-              <p className="p-6 text-slate-400 text-sm">
-                No hay empleados disponibles o que coincidan con el filtro.
+          {employeeLookupMsg && (
+            <p className="text-sm text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3">
+              {employeeLookupMsg}
+            </p>
+          )}
+
+          {selectedEmployee && (
+            <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 text-sm">
+              <p className="font-bold text-amber-400 mb-1">Empleado encontrado</p>
+              <p className="text-white">
+                {selectedEmployee.nombre} · NIF: {selectedEmployee.nif} · Rol: {selectedEmployee.rol} · {selectedEmployee.email || 'Sin email'}
               </p>
-            ) : (
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-slate-800 text-amber-400">
+            </div>
+          )}
+
+          <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-slate-800 text-amber-400">
+                <tr>
+                  <th className="p-4">NIF / ID</th>
+                  <th className="p-4">Nombre</th>
+                  <th className="p-4">Rol</th>
+                  <th className="p-4">Email</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {loadingGateway && employees.length === 0 ? (
                   <tr>
-                    <th className="p-4">NIF / ID</th>
-                    <th className="p-4">Nombre</th>
-                    <th className="p-4">Email</th>
-                    <th className="p-4">Rol</th>
+                    <td colSpan={4} className="p-6 text-center text-slate-400">
+                      Cargando empleados...
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {filteredEmployees.map((emp, idx) => (
-                    <tr
-                      key={emp.id ?? emp.nif ?? idx}
-                      className="hover:bg-slate-800/50 transition"
-                    >
-                      <td className="p-4 font-mono text-sm text-amber-300">
-                        {emp.nif || emp.id || '—'}
-                      </td>
+                ) : filteredEmployees.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="p-6 text-center text-slate-400">
+                      No hay empleados para mostrar.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredEmployees.map((emp, idx) => (
+                    <tr key={emp.id ?? emp.nif ?? idx} className="hover:bg-slate-800/50 transition">
+                      <td className="p-4 font-mono text-xs text-slate-300">{emp.nif || emp.id || '—'}</td>
                       <td className="p-4 font-semibold text-white">{emp.nombre}</td>
-                      <td className="p-4 text-sm text-slate-300">{emp.email || '—'}</td>
-                      <td className="p-4">
-                        <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          {emp.rol || 'empleado'}
-                        </span>
-                      </td>
+                      <td className="p-4 text-amber-300 font-semibold capitalize">{emp.rol || '—'}</td>
+                      <td className="p-4 text-slate-300">{emp.email || '—'}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

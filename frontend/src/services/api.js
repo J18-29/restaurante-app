@@ -23,14 +23,36 @@ const URLS = {
     : '/api/contracts',
 };
 
-const normalizeProduct = (prod) => ({
-  ...prod,
-  disponible:
-    prod?.disponible === true ||
-    prod?.disponible === 1 ||
-    prod?.disponible === 'true' ||
-    prod?.disponible === '1',
-});
+const extractErrorMessage = async (response, fallbackMessage) => {
+  const payload = await response.json().catch(() => null);
+  if (payload?.message) {
+    return Array.isArray(payload.message)
+      ? payload.message.join(', ')
+      : String(payload.message);
+  }
+  return fallbackMessage;
+};
+
+const normalizeProduct = (prod) => {
+  const parsedPrice = Number(prod?.precio ?? 0);
+  const categoryId = prod?.category_id ?? prod?.category?.id ?? null;
+  const categoryName =
+    typeof prod?.categoria === 'string' && prod.categoria.trim()
+      ? prod.categoria
+      : prod?.category?.nombre ?? '';
+
+  return {
+    ...prod,
+    precio: Number.isFinite(parsedPrice) ? parsedPrice : 0,
+    category_id: categoryId,
+    categoria: categoryName,
+    disponible:
+      prod?.disponible === true ||
+      prod?.disponible === 1 ||
+      prod?.disponible === 'true' ||
+      prod?.disponible === '1',
+  };
+};
 
 const normalizePurchaseOrder = (order) => {
   const supplierName =
@@ -115,7 +137,11 @@ const normalizeEmployee = (emp) => {
 export const getProducts = async () => {
   try {
     const response = await fetch(`${URLS.productos}/productos`);
-    if (!response.ok) throw new Error('Error al obtener la carta');
+    if (!response.ok) {
+      throw new Error(
+        await extractErrorMessage(response, 'Error al obtener la carta'),
+      );
+    }
     const data = await response.json();
     const list = Array.isArray(data) ? data : [];
     return list.map(normalizeProduct);
@@ -131,8 +157,13 @@ export const createProduct = async (productData) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(productData),
   });
-  if (!response.ok) throw new Error('Error al crear el plato');
-  return await response.json();
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorMessage(response, 'Error al crear el plato'),
+    );
+  }
+  const data = await response.json();
+  return normalizeProduct(data?.producto ?? data);
 };
 
 export const updateProduct = async (id, productData) => {
@@ -141,8 +172,13 @@ export const updateProduct = async (id, productData) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(productData),
   });
-  if (!response.ok) throw new Error('Error al actualizar el plato');
-  return await response.json();
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorMessage(response, 'Error al actualizar el plato'),
+    );
+  }
+  const data = await response.json();
+  return normalizeProduct(data?.producto ?? data);
 };
 
 export const toggleProductAvailability = async (id, disponible) => {
@@ -151,16 +187,115 @@ export const toggleProductAvailability = async (id, disponible) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ disponible: Boolean(disponible) }),
   });
-  if (!response.ok) throw new Error('Error al cambiar disponibilidad');
-  return await response.json();
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorMessage(response, 'Error al cambiar disponibilidad'),
+    );
+  }
+  const data = await response.json();
+  return normalizeProduct(data?.producto ?? data);
 };
 
 export const deleteProduct = async (id) => {
   const response = await fetch(`${URLS.productos}/productos/${id}`, {
     method: 'DELETE',
   });
-  if (!response.ok) throw new Error('Error al eliminar el plato');
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorMessage(response, 'Error al eliminar el plato'),
+    );
+  }
   return await response.json();
+};
+
+// --- CATEGORÍAS (ms-productos :3003) ---
+
+const normalizeCategory = (cat) => ({
+  ...cat,
+  id: cat?.id,
+  nombre: cat?.nombre ?? '',
+  descripcion: cat?.descripcion ?? '',
+});
+
+export const getCategories = async () => {
+  try {
+    const response = await fetch(`${URLS.productos}/categorias`);
+    if (!response.ok) {
+      throw new Error(
+        await extractErrorMessage(response, 'Error al obtener las categorías'),
+      );
+    }
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : [];
+    return list.map(normalizeCategory);
+  } catch (error) {
+    console.error('Error en la petición getCategories:', error);
+    return [];
+  }
+};
+
+export const getCategoryById = async (id) => {
+  const response = await fetch(`${URLS.productos}/categorias/${id}`);
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorMessage(response, 'Error al obtener la categoría'),
+    );
+  }
+  const data = await response.json();
+  return normalizeCategory(data);
+};
+
+export const createCategory = async (categoryData) => {
+  const nombre = String(categoryData?.nombre ?? '').trim();
+  const descripcionRaw = String(categoryData?.descripcion ?? '').trim();
+
+  const payload = {
+    nombre,
+    ...(descripcionRaw ? { descripcion: descripcionRaw } : {}),
+  };
+
+  const response = await fetch(`${URLS.productos}/categorias`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorMessage(response, 'Error al crear la categoría'),
+    );
+  }
+
+  const data = await response.json();
+  return normalizeCategory(data?.categoria ?? data);
+};
+
+export const updateCategory = async (id, categoryData) => {
+  const payload = {};
+
+  if (typeof categoryData?.nombre === 'string') {
+    payload.nombre = categoryData.nombre.trim();
+  }
+
+  if (categoryData?.descripcion !== undefined) {
+    const descripcionRaw = String(categoryData.descripcion ?? '').trim();
+    payload.descripcion = descripcionRaw || null;
+  }
+
+  const response = await fetch(`${URLS.productos}/categorias/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorMessage(response, 'Error al actualizar la categoría'),
+    );
+  }
+
+  const data = await response.json();
+  return normalizeCategory(data?.categoria ?? data);
 };
 
 // --- COMANDAS Y MÉTRICAS (ms-comandas :3004) ---
