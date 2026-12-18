@@ -7,10 +7,13 @@ import {
   toggleProductAvailability,
   deleteProduct,
   getSuppliers,
+  updateSupplier,
   getPurchases,
-  createPurchase,
-  markPurchaseReceived,
-  deletePurchase,
+  getTables,
+  createTable,
+  updateTableEstado,
+  getOrders,
+  updateOrderEstado,
   getEvents,
   createEvent,
   updateEvent,
@@ -32,11 +35,18 @@ const INITIAL_PRODUCT_FORM = {
   disponible: true,
 };
 
-const INITIAL_PURCHASE_FORM = {
-  supplier_id: '',
-  descripcion_pedido: '',
-  costo: '',
+const INITIAL_TABLE_FORM = {
+  numero: '',
+  estado: 'libre',
 };
+
+const ESTADOS_COMANDA = [
+  'pendiente',
+  'en_preparacion',
+  'listo',
+  'servido',
+  'pagado',
+];
 
 const INITIAL_EVENT_FORM = {
   titulo: '',
@@ -96,8 +106,14 @@ export default function AdminView() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [purchases, setPurchases] = useState([]);
+  const [purchasesCount, setPurchasesCount] = useState(0);
+  const [tables, setTables] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [events, setEvents] = useState([]);
+
+  // --- MESAS Y COMANDAS (ms-comandas) ---
+  const [tableForm, setTableForm] = useState(INITIAL_TABLE_FORM);
+  const [orderStatusFilter, setOrderStatusFilter] = useState('todos');
 
   // --- CLIENTES Y EMPLEADOS (ms-gateway) ---
   const [clients, setClients] = useState([]);
@@ -115,25 +131,32 @@ export default function AdminView() {
 
   const [productForm, setProductForm] = useState(INITIAL_PRODUCT_FORM);
   const [editingProductId, setEditingProductId] = useState(null);
-  const [purchaseForm, setPurchaseForm] = useState(INITIAL_PURCHASE_FORM);
 
   const [eventForm, setEventForm] = useState(INITIAL_EVENT_FORM);
   const [editingEventId, setEditingEventId] = useState(null);
 
-  const availableSuppliers = useMemo(() => {
-    if (suppliers.length > 0) return suppliers;
-    const map = new Map();
-    purchases.forEach((pur) => {
-      if (pur.supplierId) {
-        map.set(pur.supplierId, {
-          id: pur.supplierId,
-          nombre: pur.supplierName || `Proveedor #${pur.supplierId}`,
-          tipo_producto: 'Proveedor',
-        });
-      }
-    });
-    return Array.from(map.values());
-  }, [suppliers, purchases]);
+  const productNameById = useMemo(
+    () =>
+      new Map(
+        products.map((p) => [Number(p.id), p.nombre || `Producto #${p.id}`]),
+      ),
+    [products],
+  );
+
+  const tableNumeroById = useMemo(
+    () =>
+      new Map(
+        tables.map((t) => [Number(t.id), t.numero || `Mesa #${t.id}`]),
+      ),
+    [tables],
+  );
+
+  const filteredOrders = useMemo(() => {
+    if (orderStatusFilter === 'todos') return orders;
+    return orders.filter(
+      (o) => String(o.estado || 'pendiente').toLowerCase() === orderStatusFilter,
+    );
+  }, [orders, orderStatusFilter]);
 
   const filteredClients = useMemo(() => {
     const q = clientFilter.trim().toLowerCase();
@@ -212,22 +235,34 @@ export default function AdminView() {
   const loadData = async () => {
     setErrorMsg('');
     try {
-      const [statsData, prodData, supData, purData, eventsData, categoriesRes] =
-        await Promise.all([
-          getAdminStats(),
-          getProducts(),
-          getSuppliers(),
-          getPurchases(),
-          getEvents(false),
-          typeof getCategories === 'function'
-            ? getCategories().catch(() => [])
-            : Promise.resolve([]),
-        ]);
+      const [
+        statsData,
+        prodData,
+        supData,
+        purData,
+        tablesData,
+        ordersData,
+        eventsData,
+        categoriesRes,
+      ] = await Promise.all([
+        getAdminStats(),
+        getProducts(),
+        getSuppliers(),
+        getPurchases(),
+        getTables(),
+        getOrders(),
+        getEvents(false),
+        typeof getCategories === 'function'
+          ? getCategories().catch(() => [])
+          : Promise.resolve([]),
+      ]);
       if (statsData) setStats(statsData);
       setProducts(Array.isArray(prodData) ? prodData : []);
       setCategories(Array.isArray(categoriesRes) ? categoriesRes : []);
       setSuppliers(Array.isArray(supData) ? supData : []);
-      setPurchases(Array.isArray(purData) ? purData : []);
+      setPurchasesCount(Array.isArray(purData) ? purData.length : 0);
+      setTables(Array.isArray(tablesData) ? tablesData : []);
+      setOrders(Array.isArray(ordersData) ? ordersData : []);
       setEvents(Array.isArray(eventsData) ? eventsData : []);
       await loadGatewayData();
     } catch (error) {
@@ -239,6 +274,63 @@ export default function AdminView() {
   useEffect(() => {
     loadData();
   }, []);
+
+  // --- PROVEEDORES (DISPONIBILIDAD) ---
+  const handleToggleSupplierActivo = async (supplier) => {
+    setErrorMsg('');
+    const nextActivo = supplier.activo === false;
+    try {
+      await updateSupplier(supplier.id, { activo: nextActivo });
+      setSuppliers((prev) =>
+        prev.map((s) => (s.id === supplier.id ? { ...s, activo: nextActivo } : s)),
+      );
+      await loadData();
+    } catch (error) {
+      console.error('Error al actualizar disponibilidad del proveedor:', error);
+      setErrorMsg(
+        error?.message || 'Error al actualizar la disponibilidad del proveedor.',
+      );
+    }
+  };
+
+  // --- MESAS Y COMANDAS (ms-comandas :3004) ---
+  const handleCreateTable = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const numero = String(tableForm.numero || '').trim();
+    if (!numero) return;
+    try {
+      await createTable({ numero, estado: tableForm.estado });
+      setTableForm(INITIAL_TABLE_FORM);
+      await loadData();
+    } catch (error) {
+      console.error('Error al crear mesa:', error);
+      setErrorMsg(error?.message || 'Error al crear la mesa.');
+    }
+  };
+
+  const handleToggleTableEstado = async (table) => {
+    setErrorMsg('');
+    const nextEstado = table.estado === 'ocupada' ? 'libre' : 'ocupada';
+    try {
+      await updateTableEstado(table.id, nextEstado);
+      await loadData();
+    } catch (error) {
+      console.error('Error al cambiar estado de mesa:', error);
+      setErrorMsg(error?.message || 'Error al cambiar el estado de la mesa.');
+    }
+  };
+
+  const handleChangeOrderEstado = async (id, estado) => {
+    setErrorMsg('');
+    try {
+      await updateOrderEstado(id, estado);
+      await loadData();
+    } catch (error) {
+      console.error('Error al cambiar estado de comanda:', error);
+      setErrorMsg(error?.message || 'Error al actualizar el estado de la comanda.');
+    }
+  };
 
   // --- BÚSQUEDA POR NIF EN GATEWAY ---
   const handleLookupClientByNif = async (e) => {
@@ -370,47 +462,6 @@ export default function AdminView() {
     }
   };
 
-  // --- ÓRDENES DE COMPRA (ms-compras :3005) ---
-  const handlePurchaseSubmit = async (e) => {
-    e.preventDefault();
-    setErrorMsg('');
-    try {
-      await createPurchase({
-        supplierId: Number(purchaseForm.supplier_id),
-        descripcion: purchaseForm.descripcion_pedido,
-        costo: purchaseForm.costo,
-      });
-      setPurchaseForm(INITIAL_PURCHASE_FORM);
-      await loadData();
-    } catch (error) {
-      console.error('Error al registrar pedido a proveedor:', error);
-      setErrorMsg('Error al registrar el pedido de compra.');
-    }
-  };
-
-  const handleMarkReceived = async (id) => {
-    setErrorMsg('');
-    try {
-      await markPurchaseReceived(id);
-      await loadData();
-    } catch (error) {
-      console.error('Error al actualizar compra:', error);
-      setErrorMsg('Error al marcar la compra como recibida.');
-    }
-  };
-
-  const handleDeletePurchase = async (id) => {
-    if (!window.confirm('¿Eliminar este registro de compra?')) return;
-    setErrorMsg('');
-    try {
-      await deletePurchase(id);
-      await loadData();
-    } catch (error) {
-      console.error('Error al eliminar compra:', error);
-      setErrorMsg('Error al eliminar la compra.');
-    }
-  };
-
   // --- CRUD EVENTOS (ms-eventos :3006) ---
   const handleEventSubmit = async (e) => {
     e.preventDefault();
@@ -535,6 +586,17 @@ export default function AdminView() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('orders')}
+          className={`px-4 py-2 font-semibold rounded-lg transition ${
+            activeTab === 'orders'
+              ? 'bg-amber-600 text-white'
+              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+          }`}
+        >
+          Mesas ({tables.length}) y Comandas ({orders.length})
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('products')}
           className={`px-4 py-2 font-semibold rounded-lg transition ${
             activeTab === 'products'
@@ -564,7 +626,7 @@ export default function AdminView() {
               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
           }`}
         >
-          Proveedores y Compras
+          Proveedores ({suppliers.length}) y Compras ({purchasesCount})
         </button>
         <button
           type="button"
@@ -627,12 +689,156 @@ export default function AdminView() {
         </div>
       )}
 
+      {/* CONTENIDO: MESAS Y COMANDAS */}
+      {activeTab === 'orders' && (
+        <div className="space-y-8 mb-8">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-xl font-bold text-amber-400">Salón y Mesas</h2>
+              <form onSubmit={handleCreateTable} className="flex flex-wrap gap-3">
+                <input
+                  type="text"
+                  placeholder="Número de mesa (ej. M1, Terraza 2)"
+                  value={tableForm.numero}
+                  onChange={(e) => setTableForm({ ...tableForm, numero: e.target.value })}
+                  required
+                  className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                <select
+                  value={tableForm.estado}
+                  onChange={(e) => setTableForm({ ...tableForm, estado: e.target.value })}
+                  className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500"
+                >
+                  <option value="libre">libre</option>
+                  <option value="ocupada">ocupada</option>
+                </select>
+                <button
+                  type="submit"
+                  className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-4 py-2 text-sm transition"
+                >
+                  Añadir Mesa
+                </button>
+              </form>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+              {tables.length === 0 ? (
+                <p className="col-span-full text-sm text-slate-400">
+                  No hay mesas registradas.
+                </p>
+              ) : (
+                tables.map((t) => {
+                  const isOcupada = t.estado === 'ocupada';
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => handleToggleTableEstado(t)}
+                      className={`p-4 rounded-xl border text-left transition ${
+                        isOcupada
+                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-200 hover:bg-rose-500/25'
+                          : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/25'
+                      }`}
+                    >
+                      <p className="font-bold text-white">{t.numero}</p>
+                      <p className="text-xs uppercase mt-1">{t.estado}</p>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+            <div className="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-amber-400">
+                  Comandas de Clientes ({filteredOrders.length})
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Supervisión en tiempo real y actualización de estado/cobro
+                </p>
+              </div>
+              <select
+                value={orderStatusFilter}
+                onChange={(e) => setOrderStatusFilter(e.target.value)}
+                className="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500"
+              >
+                <option value="todos">Todos los estados</option>
+                {ESTADOS_COMANDA.map((est) => (
+                  <option key={est} value={est}>
+                    {est}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-slate-800 text-amber-400">
+                <tr>
+                  <th className="p-4">ID</th>
+                  <th className="p-4">Mesa</th>
+                  <th className="p-4">Ítems</th>
+                  <th className="p-4">Estado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {filteredOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="p-6 text-center text-slate-400">
+                      No hay comandas para mostrar.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredOrders.map((order) => (
+                    <tr key={order.id} className="hover:bg-slate-800/50 transition">
+                      <td className="p-4 font-mono text-xs text-slate-400">#{order.id}</td>
+                      <td className="p-4 font-semibold text-white">
+                        {order.mesa?.numero ||
+                          tableNumeroById.get(Number(order.tableId)) ||
+                          `Mesa #${order.tableId}`}
+                      </td>
+                      <td className="p-4 text-sm text-slate-300">
+                        {(order.items || [])
+                          .map(
+                            (it) =>
+                              `${it.cantidad}x ${
+                                productNameById.get(Number(it.productId)) ||
+                                `Prod #${it.productId}`
+                              }${it.observaciones ? ` (${it.observaciones})` : ''}`,
+                          )
+                          .join(', ') || '—'}
+                      </td>
+                      <td className="p-4">
+                        <select
+                          value={order.estado || 'pendiente'}
+                          onChange={(e) => handleChangeOrderEstado(order.id, e.target.value)}
+                          className="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-amber-500"
+                        >
+                          {ESTADOS_COMANDA.map((est) => (
+                            <option key={est} value={est}>
+                              {est}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* CONTENIDO: GESTIÓN DE CARTA */}
       {activeTab === 'products' && (
         <div>
-          <form onSubmit={handleProductSubmit} className="bg-slate-900 p-6 rounded-2xl border border-slate-800 mb-8">
-            <h2 className="text-xl font-bold text-amber-400 mb-4">
-              {editingProductId ? 'Editar Plato de la Carta' : 'Añadir Nuevo Plato'}
+          <form
+            onSubmit={handleProductSubmit}
+            className="bg-slate-900 p-6 rounded-2xl border border-slate-800 mb-8 space-y-4"
+          >
+            <h2 className="text-xl font-bold text-amber-400">
+              {editingProductId ? 'Editar Plato' : 'Añadir Nuevo Plato'}
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <input
@@ -641,7 +847,7 @@ export default function AdminView() {
                 value={productForm.nombre}
                 onChange={(e) => setProductForm({ ...productForm, nombre: e.target.value })}
                 required
-                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-amber-500 outline-none"
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
               />
               <input
                 type="number"
@@ -650,51 +856,66 @@ export default function AdminView() {
                 value={productForm.precio}
                 onChange={(e) => setProductForm({ ...productForm, precio: e.target.value })}
                 required
-                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-amber-500 outline-none"
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
               />
               <select
                 value={productForm.category_id}
                 onChange={(e) => setProductForm({ ...productForm, category_id: e.target.value })}
-                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-amber-500 outline-none"
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
               >
                 {categories.length > 0 ? (
                   categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.id}. {cat.nombre}
+                    <option key={cat.id} value={String(cat.id)}>
+                      {cat.nombre}
                     </option>
                   ))
                 ) : (
                   <>
-                    <option value="1">1. Entrantes y Tapas</option>
-                    <option value="2">2. Platos de Cuchara y Principales</option>
-                    <option value="3">3. Postres de Antaño</option>
-                    <option value="4">4. Bodega y Bebidas</option>
+                    <option value="1">Entrantes</option>
+                    <option value="2">Principales</option>
+                    <option value="3">Postres</option>
+                    <option value="4">Bebidas</option>
                   </>
                 )}
               </select>
+              <label className="flex items-center gap-2 text-sm text-slate-300 bg-slate-800 border border-slate-700 rounded-lg px-3">
+                <input
+                  type="checkbox"
+                  checked={Boolean(productForm.disponible)}
+                  onChange={(e) =>
+                    setProductForm({ ...productForm, disponible: e.target.checked })
+                  }
+                />
+                Disponible en carta
+              </label>
+            </div>
+            <textarea
+              placeholder="Descripción del plato"
+              value={productForm.descripcion}
+              onChange={(e) => setProductForm({ ...productForm, descripcion: e.target.value })}
+              rows={2}
+              className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+            />
+            <div className="flex gap-3">
               <button
                 type="submit"
-                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-4 py-2.5 transition"
+                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-6 py-2.5 transition"
               >
                 {editingProductId ? 'Guardar Cambios' : 'Añadir Plato'}
               </button>
+              {editingProductId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProductId(null);
+                    setProductForm(INITIAL_PRODUCT_FORM);
+                  }}
+                  className="bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-lg px-4 py-2.5 transition"
+                >
+                  Cancelar
+                </button>
+              )}
             </div>
-            <input
-              type="text"
-              placeholder="Descripción detallada de ingredientes..."
-              value={productForm.descripcion}
-              onChange={(e) => setProductForm({ ...productForm, descripcion: e.target.value })}
-              className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full mt-3 focus:ring-2 focus:ring-amber-500 outline-none"
-            />
-            <label className="mt-3 inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={Boolean(productForm.disponible)}
-                onChange={(e) => setProductForm({ ...productForm, disponible: e.target.checked })}
-                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
-              />
-              <span>Disponible en carta</span>
-            </label>
           </form>
 
           <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
@@ -704,55 +925,64 @@ export default function AdminView() {
                   <th className="p-4">Plato</th>
                   <th className="p-4">Categoría</th>
                   <th className="p-4">Precio</th>
-                  <th className="p-4">Estado Stock</th>
+                  <th className="p-4">Estado</th>
                   <th className="p-4 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {products.map((prod) => {
-                  const isDisponible = Boolean(prod.disponible);
-                  return (
+                {products.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="p-6 text-center text-slate-400">
+                      No hay platos registrados.
+                    </td>
+                  </tr>
+                ) : (
+                  products.map((prod) => (
                     <tr key={prod.id} className="hover:bg-slate-800/50 transition">
-                      <td className="p-4 font-semibold text-white">
-                        {prod.nombre}
-                        <p className="text-xs font-normal text-slate-400">{prod.descripcion}</p>
+                      <td className="p-4">
+                        <p className="font-semibold text-white">{prod.nombre}</p>
+                        {prod.descripcion && (
+                          <p className="text-xs text-slate-400">{prod.descripcion}</p>
+                        )}
                       </td>
                       <td className="p-4 text-sm text-slate-300">
                         {resolveCategoryName(prod)}
                       </td>
-                      <td className="p-4 font-bold text-amber-400">{Number(prod.precio).toFixed(2)} €</td>
+                      <td className="p-4 font-semibold text-amber-400">
+                        {Number(prod.precio || 0).toFixed(2)} €
+                      </td>
                       <td className="p-4">
                         <button
                           type="button"
                           onClick={() => handleToggleDisponibilidad(prod)}
-                          className={`px-3 py-1 rounded-full text-xs font-bold transition ${
-                            isDisponible
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                          className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                            prod.disponible
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                              : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
                           }`}
                         >
-                          {isDisponible ? 'Disponible' : 'Agotado'}
+                          {prod.disponible ? 'Disponible' : 'No disponible'}
                         </button>
                       </td>
-                      <td className="p-4 text-right space-x-3">
+                      <td className="p-4 text-right space-x-2">
                         <button
                           type="button"
                           onClick={() => handleEditProduct(prod)}
-                          className="text-amber-400 hover:underline font-semibold text-sm"
+                          className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold"
                         >
                           Editar
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteProduct(prod.id)}
-                          className="text-rose-400 hover:underline font-semibold text-sm"
+                          className="bg-rose-600/80 hover:bg-rose-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
                         >
                           Eliminar
                         </button>
                       </td>
                     </tr>
-                  );
-                })}
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -762,111 +992,85 @@ export default function AdminView() {
       {/* CONTENIDO: CATEGORÍAS */}
       {activeTab === 'categories' && (
         <div className="mb-8">
-          <CategoriasManager />
+          <CategoriasManager onUpdated={loadData} />
         </div>
       )}
 
-      {/* CONTENIDO: PROVEEDORES Y COMPRAS */}
+      {/* CONTENIDO: PROVEEDORES (DISPONIBILIDAD) Y ACCESO A /proveedores */}
       {activeTab === 'purchases' && (
-        <div>
-          <form onSubmit={handlePurchaseSubmit} className="bg-slate-900 p-6 rounded-2xl border border-slate-800 mb-8">
-            <h2 className="text-xl font-bold text-amber-400 mb-4">Registrar Pedido a Proveedor</h2>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <select
-                value={purchaseForm.supplier_id}
-                onChange={(e) => setPurchaseForm({ ...purchaseForm, supplier_id: e.target.value })}
-                required
-                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-amber-500 outline-none"
-              >
-                <option value="">Seleccionar Proveedor...</option>
-                {availableSuppliers.map((sup) => (
-                  <option key={sup.id} value={sup.id}>
-                    {sup.nombre} {sup.tipo_producto ? `(${sup.tipo_producto})` : ''}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                placeholder="Descripción del pedido (ej. 5 cajas vino)"
-                value={purchaseForm.descripcion_pedido}
-                onChange={(e) => setPurchaseForm({ ...purchaseForm, descripcion_pedido: e.target.value })}
-                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-amber-500 outline-none md:col-span-2"
-              />
-              <input
-                type="number"
-                step="0.01"
-                placeholder="Costo (€)"
-                value={purchaseForm.costo}
-                onChange={(e) => setPurchaseForm({ ...purchaseForm, costo: e.target.value })}
-                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-amber-500 outline-none"
-              />
+        <div className="space-y-6 mb-8">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-xl font-bold text-amber-400">
+                Disponibilidad de Proveedores
+              </h2>
+              <p className="text-sm text-slate-400">
+                {suppliers.length} proveedores · {purchasesCount} órdenes de compra en ERP
+              </p>
             </div>
-            <button
-              type="submit"
-              className="mt-4 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-6 py-2.5 transition"
+            <a
+              href="/proveedores"
+              className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-5 py-2.5 text-sm transition"
             >
-              Registrar Pedido de Compra
-            </button>
-          </form>
+              Abrir Proveedores (ERP)
+            </a>
+          </div>
 
           <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-800 text-amber-400">
                 <tr>
                   <th className="p-4">Proveedor</th>
-                  <th className="p-4">Descripción del Pedido</th>
-                  <th className="p-4">Costo</th>
-                  <th className="p-4">Estado</th>
-                  <th className="p-4 text-right">Acciones</th>
+                  <th className="p-4">Contacto</th>
+                  <th className="p-4">Disponibilidad</th>
+                  <th className="p-4 text-right">Acción</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {purchases.map((pur) => {
-                  const estadoUpper = (pur.estado || 'PENDIENTE').toUpperCase();
-                  const costValue = Number(pur.cost ?? pur.costo ?? 0);
-                  const safeCost = Number.isFinite(costValue) ? costValue : 0;
-
-                  return (
-                    <tr key={pur.id} className="hover:bg-slate-800/50 transition">
-                      <td className="p-4 font-semibold text-white">
-                        {pur.supplierName || pur.proveedor_nombre || `Proveedor #${pur.supplierId}`}
-                      </td>
-                      <td className="p-4 text-slate-300">
-                        {pur.description || pur.descripcion_pedido || `Orden #${pur.id}`}
-                      </td>
-                      <td className="p-4 font-bold text-amber-400">{safeCost.toFixed(2)} €</td>
-                      <td className="p-4">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-bold ${
-                            estadoUpper === 'RECIBIDA' || estadoUpper === 'RECIBIDO'
-                              ? 'bg-emerald-500/20 text-emerald-400'
-                              : 'bg-amber-500/20 text-amber-400'
-                          }`}
-                        >
-                          {estadoUpper}
-                        </span>
-                      </td>
-                      <td className="p-4 text-right space-x-3">
-                        {estadoUpper === 'PENDIENTE' && (
+                {suppliers.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="p-6 text-center text-slate-400">
+                      No hay proveedores registrados.
+                    </td>
+                  </tr>
+                ) : (
+                  suppliers.map((sup) => {
+                    const disponible = sup.activo !== false;
+                    return (
+                      <tr key={sup.id} className="hover:bg-slate-800/50 transition">
+                        <td className="p-4">
+                          <p className="font-semibold text-white">{sup.nombre}</p>
+                          {sup.cif && (
+                            <p className="text-xs font-mono text-slate-400">{sup.cif}</p>
+                          )}
+                        </td>
+                        <td className="p-4 text-sm text-slate-300">
+                          {sup.telefono || sup.email || '—'}
+                        </td>
+                        <td className="p-4">
+                          <span
+                            className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                              disponible
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                            }`}
+                          >
+                            {disponible ? 'Disponible' : 'No disponible'}
+                          </span>
+                        </td>
+                        <td className="p-4 text-right">
                           <button
                             type="button"
-                            onClick={() => handleMarkReceived(pur.id)}
-                            className="text-emerald-400 hover:underline font-semibold text-sm"
+                            onClick={() => handleToggleSupplierActivo(sup)}
+                            className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition"
                           >
-                            Recibir
+                            {disponible ? 'Marcar no disponible' : 'Marcar disponible'}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePurchase(pur.id)}
-                          className="text-rose-400 hover:underline font-semibold text-sm"
-                        >
-                          Eliminar
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -875,142 +1079,83 @@ export default function AdminView() {
 
       {/* CONTENIDO: CALENDARIO DE EVENTOS */}
       {activeTab === 'events' && (
-        <div>
-          <form onSubmit={handleEventSubmit} className="bg-slate-900 p-6 rounded-2xl border border-slate-800 mb-8">
-            <h2 className="text-xl font-bold text-amber-400 mb-4">
-              {editingEventId ? 'Editar Evento del Calendario' : 'Programar Nuevo Evento'}
+        <div className="space-y-8 mb-8">
+          <form
+            onSubmit={handleEventSubmit}
+            className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-4"
+          >
+            <h2 className="text-xl font-bold text-amber-400">
+              {editingEventId ? 'Editar Evento' : 'Nuevo Evento'}
             </h2>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="md:col-span-2">
-                <label className="block text-xs text-slate-400 mb-1">Título del evento</label>
-                <input
-                  type="text"
-                  placeholder="Ej. Noche de Flamenco"
-                  value={eventForm.titulo}
-                  onChange={(e) => setEventForm({ ...eventForm, titulo: e.target.value })}
-                  required
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Fecha inicio</label>
-                <input
-                  type="date"
-                  value={eventForm.fecha}
-                  onChange={(e) => setEventForm({ ...eventForm, fecha: e.target.value })}
-                  required
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Hora inicio</label>
-                <input
-                  type="time"
-                  value={eventForm.hora}
-                  onChange={(e) => setEventForm({ ...eventForm, hora: e.target.value })}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Tipo de evento</label>
-                <select
-                  value={eventForm.tipo}
-                  onChange={(e) => setEventForm({ ...eventForm, tipo: e.target.value })}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                >
-                  <option value="otro">Otro</option>
-                  <option value="cata">Cata</option>
-                  <option value="concierto">Concierto</option>
-                  <option value="degustacion">Degustación</option>
-                  <option value="taller">Taller</option>
-                  <option value="temporada">Temporada</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Estado del evento</label>
-                <select
-                  value={eventForm.estado}
-                  onChange={(e) => setEventForm({ ...eventForm, estado: e.target.value })}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                >
-                  <option value="programado">Programado</option>
-                  <option value="en_curso">En curso</option>
-                  <option value="finalizado">Finalizado</option>
-                  <option value="cancelado">Cancelado</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Ubicación</label>
-                <input
-                  type="text"
-                  placeholder="Ej. Salón principal, Terraza..."
-                  value={eventForm.ubicacion}
-                  onChange={(e) => setEventForm({ ...eventForm, ubicacion: e.target.value })}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Aforo máximo</label>
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Ej. 40"
-                  value={eventForm.aforoMaximo}
-                  onChange={(e) => setEventForm({ ...eventForm, aforoMaximo: e.target.value })}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Precio entrada (€)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={eventForm.precioEntrada}
-                  onChange={(e) => setEventForm({ ...eventForm, precioEntrada: e.target.value })}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Fecha fin (opcional)</label>
-                <input
-                  type="date"
-                  value={eventForm.fechaFin}
-                  onChange={(e) => setEventForm({ ...eventForm, fechaFin: e.target.value })}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Hora fin (opcional)</label>
-                <input
-                  type="time"
-                  value={eventForm.horaFin}
-                  onChange={(e) => setEventForm({ ...eventForm, horaFin: e.target.value })}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-            </div>
-
-            <input
-              type="text"
-              placeholder="Descripción del evento, actividades, menú especial..."
-              value={eventForm.descripcion}
-              onChange={(e) => setEventForm({ ...eventForm, descripcion: e.target.value })}
-              className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full mt-3 focus:ring-2 focus:ring-amber-500 outline-none"
-            />
-
-            <label className="mt-3 inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <input
-                type="checkbox"
-                checked={Boolean(eventForm.destacado)}
-                onChange={(e) => setEventForm({ ...eventForm, destacado: e.target.checked })}
-                className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                type="text"
+                placeholder="Título del evento"
+                value={eventForm.titulo}
+                onChange={(e) => setEventForm({ ...eventForm, titulo: e.target.value })}
+                required
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
               />
-              <span>Publicar / Destacar en agenda</span>
-            </label>
-
-            <div className="mt-4 flex flex-wrap gap-3">
+              <input
+                type="date"
+                value={eventForm.fecha}
+                onChange={(e) => setEventForm({ ...eventForm, fecha: e.target.value })}
+                required
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <input
+                type="time"
+                value={eventForm.hora}
+                onChange={(e) => setEventForm({ ...eventForm, hora: e.target.value })}
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <input
+                type="text"
+                placeholder="Ubicación"
+                value={eventForm.ubicacion}
+                onChange={(e) => setEventForm({ ...eventForm, ubicacion: e.target.value })}
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <input
+                type="number"
+                placeholder="Aforo máximo"
+                value={eventForm.aforoMaximo}
+                onChange={(e) =>
+                  setEventForm({ ...eventForm, aforoMaximo: e.target.value })
+                }
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Precio entrada (€)"
+                value={eventForm.precioEntrada}
+                onChange={(e) =>
+                  setEventForm({ ...eventForm, precioEntrada: e.target.value })
+                }
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+            <textarea
+              placeholder="Descripción"
+              value={eventForm.descripcion}
+              onChange={(e) =>
+                setEventForm({ ...eventForm, descripcion: e.target.value })
+              }
+              rows={2}
+              className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+            />
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={Boolean(eventForm.destacado)}
+                  onChange={(e) =>
+                    setEventForm({ ...eventForm, destacado: e.target.checked })
+                  }
+                />
+                Publicado / Destacado en Home
+              </label>
               <button
                 type="submit"
                 className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-6 py-2.5 transition"
@@ -1021,7 +1166,7 @@ export default function AdminView() {
                 <button
                   type="button"
                   onClick={handleCancelEditEvent}
-                  className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-lg px-5 py-2.5 transition"
+                  className="bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-lg px-4 py-2.5 transition"
                 >
                   Cancelar
                 </button>
@@ -1034,51 +1179,60 @@ export default function AdminView() {
               <thead className="bg-slate-800 text-amber-400">
                 <tr>
                   <th className="p-4">Evento</th>
-                  <th className="p-4">Fecha / Hora</th>
+                  <th className="p-4">Fecha</th>
                   <th className="p-4">Estado</th>
                   <th className="p-4 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {events.map((ev) => (
-                  <tr key={ev.id} className="hover:bg-slate-800/50 transition">
-                    <td className="p-4 font-semibold text-white">
-                      {ev.titulo}
-                      <p className="text-xs font-normal text-slate-400">{ev.descripcion}</p>
-                    </td>
-                    <td className="p-4 text-sm text-slate-300">
-                      {ev.fecha || '—'} {ev.hora ? `· ${ev.hora}` : ''}
-                    </td>
-                    <td className="p-4">
-                      <select
-                        value={ev.estado || 'programado'}
-                        onChange={(e) => handleChangeEventEstado(ev.id, e.target.value)}
-                        className="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-amber-500"
-                      >
-                        <option value="programado">Programado</option>
-                        <option value="en_curso">En curso</option>
-                        <option value="finalizado">Finalizado</option>
-                        <option value="cancelado">Cancelado</option>
-                      </select>
-                    </td>
-                    <td className="p-4 text-right space-x-3">
-                      <button
-                        type="button"
-                        onClick={() => handleEditEvent(ev)}
-                        className="text-amber-400 hover:underline font-semibold text-sm"
-                      >
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteEvent(ev.id)}
-                        className="text-rose-400 hover:underline font-semibold text-sm"
-                      >
-                        Eliminar
-                      </button>
+                {events.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="p-6 text-center text-slate-400">
+                      No hay eventos registrados.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  events.map((ev) => (
+                    <tr key={ev.id} className="hover:bg-slate-800/50 transition">
+                      <td className="p-4">
+                        <p className="font-semibold text-white">{ev.titulo}</p>
+                        {ev.ubicacion && (
+                          <p className="text-xs text-slate-400">{ev.ubicacion}</p>
+                        )}
+                      </td>
+                      <td className="p-4 text-sm text-slate-300">
+                        {ev.fecha || '—'} {ev.hora ? `· ${ev.hora}` : ''}
+                      </td>
+                      <td className="p-4">
+                        <select
+                          value={ev.estado || 'programado'}
+                          onChange={(e) => handleChangeEventEstado(ev.id, e.target.value)}
+                          className="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1 text-xs"
+                        >
+                          <option value="programado">programado</option>
+                          <option value="publicado">publicado</option>
+                          <option value="cancelado">cancelado</option>
+                        </select>
+                      </td>
+                      <td className="p-4 text-right space-x-2">
+                        <button
+                          type="button"
+                          onClick={() => handleEditEvent(ev)}
+                          className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteEvent(ev.id)}
+                          className="bg-rose-600/80 hover:bg-rose-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                        >
+                          Eliminar
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -1087,66 +1241,61 @@ export default function AdminView() {
 
       {/* CONTENIDO: CLIENTES */}
       {activeTab === 'clients' && (
-        <div className="space-y-6">
-          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-wrap items-end justify-between gap-4">
-            <form onSubmit={handleLookupClientByNif} className="flex flex-wrap items-end gap-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Buscar cliente por NIF / ID</label>
-                <input
-                  type="text"
-                  placeholder="Ej. 12345678A"
-                  value={clientNifQuery}
-                  onChange={(e) => setClientNifQuery(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
+        <div className="space-y-6 mb-8">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-xl font-bold text-amber-400">Clientes (Gateway)</h2>
+              <input
+                type="text"
+                placeholder="Filtrar por NIF, nombre, email..."
+                value={clientFilter}
+                onChange={(e) => setClientFilter(e.target.value)}
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            <form onSubmit={handleLookupClientByNif} className="flex flex-wrap gap-3">
+              <input
+                type="text"
+                placeholder="Consulta exacta por NIF/ID"
+                value={clientNifQuery}
+                onChange={(e) => setClientNifQuery(e.target.value)}
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500"
+              />
               <button
                 type="submit"
-                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-4 py-2.5 transition"
+                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-4 py-2 text-sm"
               >
-                Consultar NIF
+                Buscar NIF
               </button>
             </form>
 
-            <div className="min-w-[220px]">
-              <label className="block text-xs text-slate-400 mb-1">Filtrar listado</label>
-              <input
-                type="search"
-                placeholder="Nombre, NIF, email..."
-                value={clientFilter}
-                onChange={(e) => setClientFilter(e.target.value)}
-                className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 w-full outline-none focus:ring-2 focus:ring-amber-500"
-              />
-            </div>
+            {clientLookupMsg && (
+              <p className="text-sm text-amber-300">{clientLookupMsg}</p>
+            )}
+            {selectedClient && (
+              <div className="bg-slate-800/70 border border-slate-700 rounded-xl p-4 text-sm">
+                <p className="font-bold text-white">{selectedClient.nombre}</p>
+                <p className="text-slate-300">
+                  NIF: {selectedClient.nif} · Email: {selectedClient.email || '—'} · Tel:{' '}
+                  {selectedClient.telefono || '—'}
+                </p>
+              </div>
+            )}
           </div>
-
-          {clientLookupMsg && (
-            <p className="text-sm text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3">
-              {clientLookupMsg}
-            </p>
-          )}
-
-          {selectedClient && (
-            <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 text-sm">
-              <p className="font-bold text-amber-400 mb-1">Cliente encontrado</p>
-              <p className="text-white">
-                {selectedClient.nombre} · NIF: {selectedClient.nif} · {selectedClient.email || 'Sin email'} · {selectedClient.telefono || 'Sin teléfono'}
-              </p>
-            </div>
-          )}
 
           <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-800 text-amber-400">
                 <tr>
-                  <th className="p-4">NIF / ID</th>
+                  <th className="p-4">NIF/ID</th>
                   <th className="p-4">Nombre</th>
                   <th className="p-4">Email</th>
                   <th className="p-4">Teléfono</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {loadingGateway && clients.length === 0 ? (
+                {loadingGateway ? (
                   <tr>
                     <td colSpan={4} className="p-6 text-center text-slate-400">
                       Cargando clientes...
@@ -1159,12 +1308,12 @@ export default function AdminView() {
                     </td>
                   </tr>
                 ) : (
-                  filteredClients.map((client, idx) => (
-                    <tr key={client.id ?? client.nif ?? idx} className="hover:bg-slate-800/50 transition">
-                      <td className="p-4 font-mono text-xs text-slate-300">{client.nif || client.id || '—'}</td>
-                      <td className="p-4 font-semibold text-white">{client.nombre}</td>
-                      <td className="p-4 text-slate-300">{client.email || '—'}</td>
-                      <td className="p-4 text-slate-300">{client.telefono || '—'}</td>
+                  filteredClients.map((c, idx) => (
+                    <tr key={c.id ?? c.nif ?? idx} className="hover:bg-slate-800/50">
+                      <td className="p-4 font-mono text-xs text-slate-300">{c.nif}</td>
+                      <td className="p-4 font-semibold text-white">{c.nombre}</td>
+                      <td className="p-4 text-sm text-slate-300">{c.email || '—'}</td>
+                      <td className="p-4 text-sm text-slate-300">{c.telefono || '—'}</td>
                     </tr>
                   ))
                 )}
@@ -1176,82 +1325,74 @@ export default function AdminView() {
 
       {/* CONTENIDO: EMPLEADOS */}
       {activeTab === 'employees' && (
-        <div className="space-y-6">
-          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-wrap items-end justify-between gap-4">
-            <form onSubmit={handleLookupEmployeeByNif} className="flex flex-wrap items-end gap-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Buscar empleado por NIF / ID</label>
-                <input
-                  type="text"
-                  placeholder="Ej. 87654321B"
-                  value={employeeNifQuery}
-                  onChange={(e) => setEmployeeNifQuery(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-              <button
-                type="submit"
-                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-4 py-2.5 transition"
-              >
-                Consultar NIF
-              </button>
-            </form>
-
-            <div className="flex flex-wrap items-end gap-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Rol</label>
+        <div className="space-y-6 mb-8">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-xl font-bold text-amber-400">Empleados (Gateway)</h2>
+              <div className="flex flex-wrap gap-3">
                 <select
                   value={employeeRoleFilter}
                   onChange={(e) => setEmployeeRoleFilter(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+                  className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm"
                 >
                   {employeeRoles.map((role) => (
                     <option key={role} value={role}>
-                      {role === 'todos' ? 'Todos los roles' : role}
+                      {role}
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Filtrar listado</label>
                 <input
-                  type="search"
-                  placeholder="Nombre, NIF, email..."
+                  type="text"
+                  placeholder="Filtrar por NIF, nombre, rol..."
                   value={employeeFilter}
                   onChange={(e) => setEmployeeFilter(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-amber-500"
+                  className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
             </div>
+
+            <form onSubmit={handleLookupEmployeeByNif} className="flex flex-wrap gap-3">
+              <input
+                type="text"
+                placeholder="Consulta exacta por NIF/ID"
+                value={employeeNifQuery}
+                onChange={(e) => setEmployeeNifQuery(e.target.value)}
+                className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <button
+                type="submit"
+                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-4 py-2 text-sm"
+              >
+                Buscar NIF
+              </button>
+            </form>
+
+            {employeeLookupMsg && (
+              <p className="text-sm text-amber-300">{employeeLookupMsg}</p>
+            )}
+            {selectedEmployee && (
+              <div className="bg-slate-800/70 border border-slate-700 rounded-xl p-4 text-sm">
+                <p className="font-bold text-white">{selectedEmployee.nombre}</p>
+                <p className="text-slate-300">
+                  NIF: {selectedEmployee.nif} · Rol: {selectedEmployee.rol || '—'} · Email:{' '}
+                  {selectedEmployee.email || '—'}
+                </p>
+              </div>
+            )}
           </div>
-
-          {employeeLookupMsg && (
-            <p className="text-sm text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3">
-              {employeeLookupMsg}
-            </p>
-          )}
-
-          {selectedEmployee && (
-            <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 text-sm">
-              <p className="font-bold text-amber-400 mb-1">Empleado encontrado</p>
-              <p className="text-white">
-                {selectedEmployee.nombre} · NIF: {selectedEmployee.nif} · Rol: {selectedEmployee.rol} · {selectedEmployee.email || 'Sin email'}
-              </p>
-            </div>
-          )}
 
           <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-800 text-amber-400">
                 <tr>
-                  <th className="p-4">NIF / ID</th>
+                  <th className="p-4">NIF/ID</th>
                   <th className="p-4">Nombre</th>
                   <th className="p-4">Rol</th>
                   <th className="p-4">Email</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {loadingGateway && employees.length === 0 ? (
+                {loadingGateway ? (
                   <tr>
                     <td colSpan={4} className="p-6 text-center text-slate-400">
                       Cargando empleados...
@@ -1265,11 +1406,11 @@ export default function AdminView() {
                   </tr>
                 ) : (
                   filteredEmployees.map((emp, idx) => (
-                    <tr key={emp.id ?? emp.nif ?? idx} className="hover:bg-slate-800/50 transition">
-                      <td className="p-4 font-mono text-xs text-slate-300">{emp.nif || emp.id || '—'}</td>
+                    <tr key={emp.id ?? emp.nif ?? idx} className="hover:bg-slate-800/50">
+                      <td className="p-4 font-mono text-xs text-slate-300">{emp.nif}</td>
                       <td className="p-4 font-semibold text-white">{emp.nombre}</td>
-                      <td className="p-4 text-amber-300 font-semibold capitalize">{emp.rol || '—'}</td>
-                      <td className="p-4 text-slate-300">{emp.email || '—'}</td>
+                      <td className="p-4 text-sm text-slate-300">{emp.rol || '—'}</td>
+                      <td className="p-4 text-sm text-slate-300">{emp.email || '—'}</td>
                     </tr>
                   ))
                 )}
